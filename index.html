@@ -1,0 +1,4156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>城墙防线 — 丧尸围城</title>
+<style>
+  :root {
+    --bg-outer: #090c12;
+    --panel-bg: #181c24;
+    --card-bg: #222732;
+    --card-border: #323947;
+    --unlock-bg: #1b2538;
+    --unlock-border: #31476b;
+    --btn-blue: #398ce5;
+    --btn-disabled: #343b48;
+    --btn-green: #4ab664;
+    --hp-red: #d9524f;
+    --hp-bg: #2c1b1d;
+    --amber: #f0ad4e;
+    --coral: #e3726b;
+    --sky: #7cb7ff;
+    --diamond: #b48cff;
+    --text-main: #f3f6fb;
+    --text-muted: #939eb0;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg-outer);
+    color: var(--text-main);
+    font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Inter', -apple-system, sans-serif;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    height: 100dvh;
+    max-height: 940px;
+    background: var(--panel-bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.85);
+  }
+
+  @media (min-width: 500px) {
+    #app {
+      border-left: 1px solid #242b38;
+      border-right: 1px solid #242b38;
+    }
+  }
+
+  /* Main View Stack */
+  #main-content {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Battle View */
+  #battle-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  #battlefield-wrap {
+    position: relative;
+    flex: 1 1 54%;
+    min-height: 230px;
+    background: #0d1421;
+    overflow: hidden;
+  }
+
+  #wave-progress-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    z-index: 15;
+  }
+  #wave-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #479bf2, #7ce27e);
+    transition: width 0.25s ease;
+  }
+
+  #gameCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+
+  @keyframes coinPop {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.16); color: #ffe78a; }
+    100% { transform: scale(1); }
+  }
+  .coin-pop { animation: coinPop 0.22s ease-out; }
+
+  @keyframes hpHitFlash {
+    0% { box-shadow: inset 0 2px 4px rgba(0,0,0,0.45), 0 0 0 0 rgba(235, 76, 70, 0.85); }
+    50% { box-shadow: inset 0 0 12px rgba(255,150,150,0.85), 0 0 14px 2px rgba(235, 76, 70, 0.8); }
+    100% { box-shadow: inset 0 2px 4px rgba(0,0,0,0.45), 0 0 0 0 rgba(235, 76, 70, 0); }
+  }
+  .hp-hit { animation: hpHitFlash 0.32s ease-out; }
+
+  @keyframes cardFlash {
+    0% { border-color: #6ab5ff; background: #2b3547; }
+    100% { border-color: var(--card-border); background: var(--card-bg); }
+  }
+  .card-flash { animation: cardFlash 0.35s ease-out; }
+
+  @keyframes unlockPulse {
+    0%, 100% { box-shadow: 0 3px 0 #194725, 0 0 0 0 rgba(82, 194, 109, 0.55); }
+    50% { box-shadow: 0 3px 0 #194725, 0 0 14px 2px rgba(82, 194, 109, 0.72); }
+  }
+  .action-btn.unlock-btn.can-afford { animation: unlockPulse 1.7s ease-in-out infinite; }
+
+  /* Top HUD Overlay */
+  #top-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 9px 12px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .hud-left {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .currency-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .coin-display {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 22px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    line-height: 1;
+  }
+  .coin-display svg { width: 25px; height: 25px; }
+
+  .diamond-display {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #e6d7ff;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+  }
+  .diamond-display svg { width: 17px; height: 17px; }
+
+  .mini-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: auto;
+  }
+
+  .hud-pill-btn {
+    background: rgba(20, 27, 39, 0.82);
+    border: 1px solid rgba(120, 140, 175, 0.3);
+    color: #d6e0f0;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-family: inherit;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .hud-pill-btn:hover { background: rgba(38, 49, 68, 0.92); }
+  .hud-pill-btn.active {
+    background: rgba(57, 140, 229, 0.38);
+    border-color: var(--btn-blue);
+    color: #fff;
+  }
+
+  .hud-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+  }
+
+  .stage-label {
+    font-size: 16px;
+    font-weight: 900;
+    color: #ffd7a6;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.88);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1.1;
+  }
+
+  .stage-dots-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .stage-dots {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .stage-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(160, 175, 200, 0.32);
+    border: 1px solid rgba(0, 0, 0, 0.5);
+  }
+  .stage-dot.done { background: #5cd16c; }
+  .stage-dot.curr { background: #f5c344; box-shadow: 0 0 6px #f5c344; }
+  .stage-boss-dot {
+    font-size: 11px;
+    line-height: 1;
+    opacity: 0.45;
+  }
+  .stage-boss-dot.curr { opacity: 1; filter: drop-shadow(0 0 4px #ff5a54); }
+
+  .zombie-counter {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 15px;
+    font-weight: 800;
+    color: #eef3fa;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+  }
+  .zombie-counter svg { width: 16px; height: 16px; }
+
+  /* Mission Tracker Strip on Battlefield */
+  .mission-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    pointer-events: auto;
+    align-self: flex-start;
+    background: rgba(20, 25, 35, 0.84);
+    border: 1px solid rgba(110, 128, 158, 0.35);
+    border-radius: 8px;
+    padding: 4px 9px 4px 5px;
+    cursor: pointer;
+    max-width: 92%;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .mission-strip:hover { background: rgba(30, 38, 52, 0.92); border-color: rgba(155, 180, 220, 0.55); }
+  .mission-strip.claimable {
+    border-color: #5cd16c;
+    box-shadow: 0 0 10px rgba(92, 209, 108, 0.35);
+  }
+  .mission-badge {
+    background: #2f3747;
+    color: #eef3fa;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 5px;
+    white-space: nowrap;
+  }
+  .mission-strip.claimable .mission-badge {
+    background: #46b860;
+    color: #fff;
+  }
+  .mission-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 120px;
+  }
+  .mission-text-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #e6eef9;
+  }
+  .mission-mini-bar {
+    height: 3px;
+    background: #141922;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .mission-mini-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #e79c3c, #f7ca44);
+    transition: width 0.25s ease;
+  }
+
+  /* Center Event Banner */
+  #event-banner {
+    position: absolute;
+    top: 34%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.92);
+    pointer-events: none;
+    z-index: 12;
+    text-align: center;
+    opacity: 0;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #event-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .banner-title {
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: #f4b357;
+    text-shadow: 0 3px 0 #10141c, 0 6px 18px rgba(0, 0, 0, 0.85);
+    -webkit-text-stroke: 1px #10141c;
+    white-space: nowrap;
+  }
+  .banner-title .white-word { color: #ffffff; }
+  .banner-sub {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #d7e3f5;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+
+  /* Wall HP Bar */
+  #hp-bar-section {
+    padding: 6px 10px 5px;
+    background: var(--panel-bg);
+    flex-shrink: 0;
+  }
+  .hp-bar-outer {
+    position: relative;
+    height: 22px;
+    background: var(--hp-bg);
+    border: 2px solid #0e1116;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.45);
+  }
+  .hp-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(180deg, #e55e5a 0%, #c8423f 100%);
+    transition: width 0.2s ease;
+  }
+  .hp-bar-text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-size: 12.5px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  }
+  #repair-btn {
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    padding: 0 7px;
+    border-radius: 4px;
+    border: 1px solid #163d21;
+    background: linear-gradient(180deg, #52c26d, #3a9c52);
+    color: #fff;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 900;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    z-index: 5;
+  }
+  #repair-btn.visible { display: inline-flex; }
+  #repair-btn.disabled {
+    background: #363e4d;
+    border-color: #1c222d;
+    color: #9ba7ba;
+    cursor: not-allowed;
+  }
+
+  /* Defense Panel */
+  #defense-panel {
+    flex: 0 1 46%;
+    background: var(--panel-bg);
+    display: flex;
+    flex-direction: column;
+    min-height: 205px;
+    overflow: hidden;
+  }
+  .defense-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 12px 7px;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+  .defense-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .defense-title {
+    font-size: 19px;
+    font-weight: 900;
+    color: #fff;
+  }
+  .defense-dps {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  /* 3 Active Skill Slots Row */
+  .skills-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .auto-cast-pill {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 4px 6px;
+    border-radius: 6px;
+    border: 1px solid #354155;
+    background: #232a37;
+    color: #9ba7ba;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .auto-cast-pill.on {
+    background: #2b6e3f;
+    border-color: #5cd16c;
+    color: #fff;
+  }
+  .skill-slot-btn {
+    position: relative;
+    width: 44px;
+    height: 40px;
+    border-radius: 9px;
+    border: 2px solid #0f131a;
+    background: linear-gradient(180deg, #5d677a 0%, #444d5e 100%);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 3px 0 #0f131a, inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    transition: transform 0.08s, filter 0.15s;
+    overflow: hidden;
+  }
+  .skill-slot-btn.ready:hover { filter: brightness(1.12); }
+  .skill-slot-btn.ready:active { transform: translateY(2px); }
+  .skill-slot-btn.cooling {
+    background: #262c37;
+    border-color: #141820;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .skill-slot-btn.locked {
+    background: #202530;
+    border-color: #2f3747;
+    color: #7d899e;
+    box-shadow: none;
+    font-size: 14px;
+  }
+  .skill-slot-btn.empty {
+    background: #232936;
+    border-style: dashed;
+    border-color: #49566e;
+    color: #7cb7ff;
+    font-size: 15px;
+    box-shadow: none;
+  }
+  .skill-slot-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.15s;
+  }
+  .skill-slot-btn.cooling .skill-slot-icon { opacity: 0.25; }
+  .skill-cd-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+
+  /* Upgrade List */
+  #upgrade-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    scrollbar-width: thin;
+    scrollbar-color: #363f50 transparent;
+  }
+  #upgrade-list::-webkit-scrollbar { width: 4px; }
+  #upgrade-list::-webkit-scrollbar-thumb { background: #363f50; border-radius: 4px; }
+
+  .upgrade-card {
+    background: var(--card-bg);
+    border: 1.5px solid var(--card-border);
+    border-radius: 11px;
+    padding: 8px 9px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .upgrade-card.unlock-card {
+    background: var(--unlock-bg);
+    border-color: var(--unlock-border);
+  }
+  .unit-icon-box {
+    width: 46px;
+    height: 48px;
+    border-radius: 8px;
+    background: #171b23;
+    border: 1px solid #2b3240;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .unit-icon-box svg { width: 26px; height: 26px; }
+  .unit-lv { font-size: 10px; font-weight: 800; color: #b5bfd1; line-height: 1.1; }
+  .card-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .card-top-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .card-name-group { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .card-name { font-size: 14.5px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .card-sub { font-size: 11.5px; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+  .card-stat-top { font-size: 12px; font-weight: 800; color: #eef3fb; white-space: nowrap; }
+  .card-mid-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .star-row { display: flex; align-items: center; gap: 1.5px; font-size: 10.5px; font-weight: 800; color: #9ba7ba; }
+  .star-filled { color: #f4b740; }
+  .star-empty { color: #4b5466; }
+  .card-stat-bottom { font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+  .stat-next { color: var(--amber); }
+  .stat-dmg { color: var(--coral); }
+  .mini-progress {
+    height: 5px;
+    width: 100%;
+    max-width: 132px;
+    background: #141820;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .mini-progress-fill { height: 100%; border-radius: 4px; transition: width 0.2s ease; }
+  .fill-amber { background: linear-gradient(90deg, #e79c3c, #f4c152); }
+  .fill-blue { background: linear-gradient(90deg, #3282db, #5caef8); }
+  .unlock-label { font-size: 13px; font-weight: 900; color: var(--sky); }
+  .unlock-hint { font-size: 11px; font-weight: 600; color: #889ec2; }
+
+  .action-btn {
+    width: 84px;
+    height: 42px;
+    border-radius: 9px;
+    border: 2px solid #0f131a;
+    background: var(--btn-disabled);
+    color: #cbd4e3;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 900;
+    cursor: not-allowed;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: transform 0.08s, background 0.15s;
+  }
+  .action-btn.can-afford {
+    background: linear-gradient(180deg, #479bf2 0%, #2f7ed6 100%);
+    color: #ffffff;
+    cursor: pointer;
+    box-shadow: 0 3px 0 #143359, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+  .action-btn.can-afford:active { transform: translateY(2px); }
+  .action-btn.unlock-btn.can-afford {
+    background: linear-gradient(180deg, #52c26d 0%, #3c9e54 100%);
+    box-shadow: 0 3px 0 #194725, inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+  .btn-sub-label { font-size: 9px; font-weight: 900; opacity: 0.92; line-height: 1; margin-bottom: 2px; }
+  .btn-cost-row { display: flex; align-items: center; justify-content: center; gap: 3px; line-height: 1; }
+  .btn-cost-row svg { width: 14px; height: 14px; }
+
+  /* Full-Screen Tab Pages (Skills / Soldiers / Shop) */
+  .tab-page {
+    position: absolute;
+    inset: 0;
+    background: #141820;
+    z-index: 20;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .tab-page.active { display: flex; }
+
+  .tab-header {
+    padding: 12px 14px 10px;
+    background: #1a1f2a;
+    border-bottom: 1px solid #2a3140;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .tab-title { font-size: 19px; font-weight: 900; color: #fff; }
+  .tab-currencies {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .curr-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #232936;
+    border: 1px solid #353f52;
+    padding: 3px 8px;
+    border-radius: 14px;
+    color: #eef3fb;
+  }
+
+  .tab-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .section-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: #b8c4d9;
+  }
+  .small-action-btn {
+    background: #2a3344;
+    border: 1px solid #414e66;
+    color: #eef3fb;
+    font-size: 11.5px;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .small-action-btn:hover { background: #364257; }
+
+  /* Equipped Skill Slots in Skills Tab */
+  .equipped-slots-row {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    padding: 4px 0 6px;
+  }
+  .big-slot-card {
+    width: 78px;
+    height: 78px;
+    border-radius: 12px;
+    background: #222836;
+    border: 2px solid #3b465c;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    cursor: pointer;
+    position: relative;
+  }
+  .big-slot-card.unlocked { border-color: #6ab5ff; }
+  .big-slot-card.locked { border-color: #2f3645; background: #1a1f2a; }
+  .big-slot-name { font-size: 10.5px; font-weight: 800; color: #dbe5f5; }
+  .big-slot-cost { font-size: 11px; font-weight: 900; color: #d3b8ff; }
+
+  /* 3-Column Skills Grid */
+  .skills-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .skill-card {
+    background: #202531;
+    border: 1.5px solid #303848;
+    border-radius: 10px;
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    cursor: pointer;
+    position: relative;
+  }
+  .skill-card.equipped {
+    border-color: #f4b740;
+    background: #272d3a;
+  }
+  .skill-card.locked {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .skill-eq-tag {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    font-size: 9px;
+    font-weight: 900;
+    background: #f4b740;
+    color: #141820;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .skill-emoji { font-size: 24px; line-height: 1.1; }
+  .skill-card-name { font-size: 12px; font-weight: 800; color: #fff; }
+  .rarity-common { color: #b7c2d4; }
+  .rarity-uncommon { color: #67d67a; }
+  .rarity-rare { color: #66b8ff; }
+  .rarity-legendary { color: #ffab4a; }
+  .rarity-mythic { color: #ff6b78; }
+  .skill-rarity { font-size: 10px; font-weight: 800; }
+  .skill-meta { font-size: 10px; font-weight: 700; color: #96a4ba; }
+
+  /* Summon Box (Footer of Skills Tab) */
+  .summon-box {
+    background: #1d222e;
+    border-top: 1px solid #2e3647;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .summon-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .summon-btn {
+    height: 44px;
+    border-radius: 10px;
+    border: 2px solid #10141c;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 900;
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.15;
+  }
+  .summon-btn.green { background: linear-gradient(180deg, #56c771, #3da355); }
+  .summon-btn.purple { background: linear-gradient(180deg, #7c5ce6, #5d3ec2); }
+  .summon-btn.disabled { background: #313847; color: #8c97ab; cursor: not-allowed; }
+
+  /* 4-Column Soldier Cards Grid (Matches Screenshot 1000166992!) */
+  .soldier-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+  .soldier-card {
+    background: #202531;
+    border: 1.5px solid #303848;
+    border-radius: 10px;
+    padding: 7px 4px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    position: relative;
+    cursor: pointer;
+  }
+  .soldier-card.deployed { border-color: #d6a449; }
+  .soldier-card.upgradable {
+    border-color: #56c771;
+    box-shadow: 0 0 10px rgba(86, 199, 113, 0.35);
+  }
+  .soldier-badge {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    font-size: 8.5px;
+    font-weight: 900;
+    background: #141820;
+    color: #f4c152;
+    padding: 1px 4px;
+    border-radius: 3px;
+  }
+  .soldier-up-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #4ab664;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .soldier-card svg { width: 34px; height: 34px; margin-top: 8px; }
+  .soldier-card.uncollected svg { filter: grayscale(1) brightness(0.45); }
+  .soldier-card-name { font-size: 11px; font-weight: 800; color: #fff; }
+  .soldier-card-bonus { font-size: 9.5px; font-weight: 700; color: #67d67a; }
+  .soldier-card-shards {
+    width: 100%;
+    background: #141820;
+    border-radius: 5px;
+    padding: 2px 0;
+    font-size: 10px;
+    font-weight: 800;
+    color: #cbd5e6;
+  }
+  .soldier-card.upgradable .soldier-card-shards {
+    background: #3ea556;
+    color: #fff;
+  }
+
+  /* Field Supply Crate Panel */
+  .crate-panel {
+    background: #202531;
+    border: 1.5px solid #323a4b;
+    border-radius: 12px;
+    padding: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .crate-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 7px;
+  }
+  .crate-btn {
+    height: 46px;
+    border-radius: 9px;
+    border: 1.5px solid #141820;
+    background: #2d3444;
+    color: #fff;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .crate-btn.green { background: linear-gradient(180deg, #56c771, #3da355); }
+  .crate-btn.disabled { opacity: 0.45; cursor: not-allowed; }
+
+  /* Shop Cards (100% Ad-Free!) */
+  .shop-card {
+    background: #202633;
+    border: 1.5px solid #343d50;
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .shop-card.featured {
+    background: linear-gradient(135deg, #2d261c, #24222e);
+    border-color: #9e7839;
+  }
+  .shop-info { display: flex; flex-direction: column; gap: 3px; }
+  .shop-name { font-size: 15px; font-weight: 900; color: #fff; }
+  .shop-desc { font-size: 11.5px; color: #a7b4c9; }
+  .shop-buy-btn {
+    min-width: 88px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 2px solid #10141c;
+    background: linear-gradient(180deg, #56c771, #3da355);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .shop-buy-btn.purple { background: linear-gradient(180deg, #7c5ce6, #5d3ec2); }
+  .shop-buy-btn.owned, .shop-buy-btn.disabled {
+    background: #313847;
+    color: #8f9bb0;
+    cursor: not-allowed;
+  }
+
+  /* Bottom Navigation Bar (4 Clean Ad-Free Tabs) */
+  #bottom-nav {
+    height: 54px;
+    background: #141820;
+    border-top: 1px solid #2a3140;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    flex-shrink: 0;
+    z-index: 25;
+  }
+  .nav-btn {
+    background: transparent;
+    border: none;
+    color: #8b98ae;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    position: relative;
+    transition: color 0.15s, background 0.15s;
+  }
+  .nav-btn.active {
+    color: #ffffff;
+    background: #1f2634;
+  }
+  .nav-btn.active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 16%;
+    right: 16%;
+    height: 2.5px;
+    background: #479bf2;
+    border-radius: 0 0 3px 3px;
+  }
+  .nav-icon { font-size: 18px; line-height: 1; }
+  .nav-dot {
+    position: absolute;
+    top: 6px;
+    right: 24%;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #5cd16c;
+    box-shadow: 0 0 6px #5cd16c;
+    display: none;
+  }
+  .nav-dot.show { display: block; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 11, 18, 0.85);
+    backdrop-filter: blur(4px);
+    z-index: 40;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 12px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-backdrop.bottom-align { justify-content: flex-end; padding-bottom: 66px; }
+
+  /* Recruit Modal */
+  .recruit-header { text-align: center; margin-bottom: 12px; }
+  .recruit-kicker { font-size: 12px; font-weight: 900; letter-spacing: 0.08em; color: var(--sky); }
+  .recruit-title { font-size: 26px; font-weight: 900; color: #fff; margin-top: 2px; }
+  .recruit-grid { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .recruit-card {
+    background: #232833;
+    border: 2px solid #394254;
+    border-radius: 14px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 7px;
+  }
+  .recruit-diagram {
+    width: 100%;
+    height: 70px;
+    background: #171b22;
+    border-radius: 9px;
+    border: 1px solid #2b3240;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .recruit-name { font-size: 17px; font-weight: 900; color: #fff; }
+  .recruit-desc { font-size: 11px; font-weight: 600; color: #a6b2c5; min-height: 28px; line-height: 1.25; }
+  .recruit-stats { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .recruit-stat-box { background: #191d25; border-radius: 7px; padding: 5px 4px; border: 1px solid #2b3240; }
+  .recruit-stat-label { font-size: 9.5px; font-weight: 800; color: #8f9bb0; }
+  .recruit-stat-val { font-size: 15px; font-weight: 900; color: #fff; margin-top: 1px; }
+  .pick-btn {
+    width: 100%;
+    height: 38px;
+    border-radius: 9px;
+    border: 2px solid #132c19;
+    background: linear-gradient(180deg, #56c771 0%, #3ea556 100%);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 3px 0 #194725;
+  }
+
+  /* Dialog / Missions / Result Boxes */
+  .dialog-box {
+    width: 100%;
+    max-width: 360px;
+    max-height: 82%;
+    background: #212733;
+    border: 2px solid #3a4458;
+    border-radius: 16px;
+    padding: 18px 16px;
+    text-align: center;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+  }
+  .dialog-title { font-size: 22px; font-weight: 900; color: #fff; }
+  .dialog-title.danger { color: #f06e62; }
+  .dialog-sub { font-size: 13px; color: #a6b2c5; line-height: 1.45; }
+  .dialog-scroll {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    max-height: 360px;
+  }
+  .dialog-actions { display: flex; gap: 9px; justify-content: center; }
+  .dialog-btn {
+    flex: 1;
+    height: 42px;
+    border-radius: 10px;
+    border: 2px solid #10141c;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 900;
+    color: #fff;
+    cursor: pointer;
+  }
+  .dialog-btn.primary { background: linear-gradient(180deg, #479bf2 0%, #2f7ed6 100%); }
+  .dialog-btn.green { background: linear-gradient(180deg, #56c771 0%, #3ea556 100%); }
+  .dialog-btn.secondary { background: #333b4a; }
+
+  /* Mission Modal Rows */
+  .mission-row {
+    background: #191e28;
+    border: 1px solid #2e3647;
+    border-radius: 10px;
+    padding: 9px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mission-row.done { border-color: #4ab664; }
+  .mission-row-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .mission-row-title { font-size: 13px; font-weight: 800; color: #fff; }
+  .mission-row-prog {
+    height: 6px;
+    background: #10141c;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .mission-row-prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #398ce5, #6bc2ff);
+  }
+  .mission-row-sub { font-size: 10.5px; font-weight: 700; color: #96a4ba; }
+  .claim-btn {
+    min-width: 68px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1.5px solid #122918;
+    background: linear-gradient(180deg, #56c771, #3da355);
+    color: #fff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .claim-btn.locked {
+    background: #283040;
+    border-color: #1c222e;
+    color: #9ba7ba;
+    cursor: default;
+  }
+
+  /* Defeat Result Card (Matches 1000166996!) */
+  .defeat-stat-big {
+    font-size: 32px;
+    font-weight: 900;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .defeat-prog-outer {
+    height: 12px;
+    background: #131720;
+    border-radius: 7px;
+    border: 1.5px solid #0b0e14;
+    overflow: hidden;
+  }
+  .defeat-prog-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #e79c3c, #f7ca44);
+  }
+  .defeat-reward-pill {
+    font-size: 18px;
+    font-weight: 900;
+    color: #ffe27a;
+  }
+
+  /* Toast Banner for Loot/Rewards */
+  #toast-msg {
+    position: absolute;
+    bottom: 66px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    background: rgba(24, 31, 44, 0.96);
+    border: 1.5px solid #5caef8;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 800;
+    z-index: 60;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    max-width: 90%;
+    text-align: center;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  }
+  #toast-msg.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="main-content">
+    <!-- ==================== BATTLE VIEW ==================== -->
+    <div id="battle-view">
+      <div id="battlefield-wrap">
+        <div id="wave-progress-track"><div id="wave-progress-fill"></div></div>
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Top HUD -->
+        <div id="top-hud">
+          <div class="hud-row">
+            <div class="hud-left">
+              <div class="currency-top">
+                <div class="coin-display">
+                  <svg viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="16" r="14" fill="#d99a26" stroke="#181c24" stroke-width="2.2"/>
+                    <circle cx="16" cy="16" r="10.5" fill="#f7ca44" stroke="#b97b14" stroke-width="1.4"/>
+                    <path d="M16 8.8l2.1 4.3 4.7.7-3.4 3.3.8 4.7L16 19.6l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#fff2b2" stroke="#b97b14" stroke-width="0.9" stroke-linejoin="round"/>
+                  </svg>
+                  <span id="coin-count">15</span>
+                </div>
+                <div class="diamond-display">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <polygon points="12,2 21,9 12,22 3,9" fill="#a87dff" stroke="#181c24" stroke-width="1.6" stroke-linejoin="round"/>
+                    <polygon points="12,2 17,9 12,22 7,9" fill="#cbb0ff" opacity="0.6"/>
+                  </svg>
+                  <span id="diamond-count">60</span>
+                </div>
+              </div>
+              <div class="mini-controls">
+                <button id="speed-btn" class="hud-pill-btn" type="button" title="切换游戏倍速">1x</button>
+                <button id="mute-btn" class="hud-pill-btn" type="button" title="切换音效">音效 开</button>
+                <button id="pause-btn" class="hud-pill-btn" type="button" title="设置与暂停">设置</button>
+              </div>
+            </div>
+
+            <div class="hud-right">
+              <div id="stage-label" class="stage-label">旧城 1-1</div>
+              <div class="stage-dots-row">
+                <div id="stage-dots" class="stage-dots"></div>
+                <div class="zombie-counter">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2C7.4 2 4 5.3 4 9.6c0 2.5 1.1 4.6 2.8 5.9V19c0 1.1.9 2 2 2h6.4c1.1 0 2-.9 2-2v-3.5C18.9 14.2 20 12.1 20 9.6 20 5.3 16.6 2 12 2z" fill="#9cd66d" stroke="#151b12" stroke-width="1.6"/>
+                    <circle cx="9" cy="10.2" r="2" fill="#182115"/>
+                    <circle cx="15" cy="10.2" r="2" fill="#182115"/>
+                  </svg>
+                  <span id="zombie-remaining">60</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Real-Game Mission Tracker Bar -->
+          <div id="mission-strip" class="mission-strip" title="打开任务面板">
+            <span id="mission-badge" class="mission-badge">任务</span>
+            <div class="mission-body">
+              <div class="mission-text-row">
+                <span id="mission-title">将城墙升至 7.5 米</span>
+                <span id="mission-prog-text">0/1</span>
+              </div>
+              <div class="mission-mini-bar">
+                <div id="mission-mini-fill" class="mission-mini-fill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Event Banner -->
+        <div id="event-banner">
+          <div id="banner-title" class="banner-title"></div>
+          <div id="banner-sub" class="banner-sub"></div>
+        </div>
+      </div>
+
+      <!-- Wall HP Bar -->
+      <div id="hp-bar-section">
+        <div class="hp-bar-outer">
+          <div id="hp-bar-fill" class="hp-bar-fill"></div>
+          <div class="hp-bar-text">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 20h14v-2l-2-2v-7h2V5h-3v2h-2.5V5h-3v2H8V5H5v4h2v7l-2 2v2z" fill="#ffffff" stroke="#5c1f1e" stroke-width="1.2"/>
+            </svg>
+            <span id="hp-bar-label">20 / 20</span>
+          </div>
+          <button id="repair-btn" type="button" title="修复城墙耐久">+修复</button>
+        </div>
+      </div>
+
+      <!-- Bottom Defense Panel -->
+      <div id="defense-panel">
+        <div class="defense-header">
+          <div class="defense-title-group">
+            <span class="defense-title">防守</span>
+            <span id="total-dps" class="defense-dps">每秒伤害 11</span>
+          </div>
+          <div id="active-skills-row" class="skills-group"></div>
+        </div>
+
+        <div id="upgrade-list"></div>
+      </div>
+    </div>
+
+    <!-- ==================== SKILLS TAB (3-Slot Loadout + 12 Skills + Ad-Free Summon) ==================== -->
+    <div id="skills-page" class="tab-page">
+      <div class="tab-header">
+        <span class="tab-title">技能</span>
+        <div class="tab-currencies">
+          <span class="curr-pill">🎫 <span id="sk-tickets">2</span></span>
+          <span class="curr-pill">💎 <span id="sk-diamonds">60</span></span>
+        </div>
+      </div>
+      <div class="tab-scroll">
+        <div class="section-bar">
+          <span>已装备槽位（点击槽位可解锁或卸下）</span>
+          <button id="auto-equip-btn" class="small-action-btn" type="button">一键装备</button>
+        </div>
+        <div id="equipped-slots-row" class="equipped-slots-row"></div>
+
+        <div class="section-bar">
+          <span>全部技能（点击已解锁技能装备/替换）</span>
+          <span id="summon-lv-label">召唤等级 1</span>
+        </div>
+        <div id="skills-grid" class="skills-grid"></div>
+      </div>
+      <div class="summon-box">
+        <div class="summon-btns">
+          <button id="summon-1-btn" class="summon-btn green" type="button">召唤 ×1</button>
+          <button id="summon-5-btn" class="summon-btn purple" type="button">召唤 ×5 (270 💎)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SOLDIERS TAB (8-Unit Cards + Field Supply Crates) ==================== -->
+    <div id="soldiers-page" class="tab-page">
+      <div class="tab-header">
+        <span class="tab-title">士兵卡牌</span>
+        <div class="tab-currencies">
+          <span class="curr-pill">📘 <span id="so-blueprints">10</span></span>
+          <span class="curr-pill">💎 <span id="so-diamonds">60</span></span>
+        </div>
+      </div>
+      <div class="tab-scroll">
+        <div class="section-bar">
+          <span>使用卡牌和图纸升级兵种，伤害永久 +6%</span>
+        </div>
+        <div id="soldier-grid" class="soldier-grid"></div>
+
+        <div class="crate-panel">
+          <div class="section-bar">
+            <span style="color:#fff;font-size:14px;">📦 战地补给箱</span>
+            <span id="next-boss-crate-label" style="color:#f4c152;">首通 1-5 送 +1 箱</span>
+          </div>
+          <div style="font-size:11.5px;color:#9ba7ba;">每次开箱随机获得 3 张士兵卡牌与 6 张蓝图图纸（零广告）。</div>
+          <div class="crate-btns">
+            <button id="open-free-crate-btn" class="crate-btn green" type="button">开箱 (0)</button>
+            <button id="buy-crate-1-btn" class="crate-btn" type="button"><span>补给箱 ×1</span><span style="color:#cbb0ff;">💎 60</span></button>
+            <button id="buy-crate-5-btn" class="crate-btn" type="button"><span>补给箱 ×5</span><span style="color:#cbb0ff;">💎 270</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SHOP TAB (100% Ad-Free Diamond Supply) ==================== -->
+    <div id="shop-page" class="tab-page">
+      <div class="tab-header">
+        <span class="tab-title">补给商店（无广告版）</span>
+        <div class="tab-currencies">
+          <span class="curr-pill">💎 <span id="sh-diamonds">60</span></span>
+        </div>
+      </div>
+      <div id="shop-list" class="tab-scroll"></div>
+    </div>
+  </div>
+
+  <!-- ==================== BOTTOM NAVIGATION (4 Clean Tabs) ==================== -->
+  <nav id="bottom-nav">
+    <button class="nav-btn active" data-tab="battle" type="button">
+      <span class="nav-icon">🛡️</span>
+      <span>战斗</span>
+    </button>
+    <button class="nav-btn" data-tab="skills" type="button">
+      <span class="nav-icon">⚡</span>
+      <span>技能</span>
+      <span id="nav-dot-skills" class="nav-dot"></span>
+    </button>
+    <button class="nav-btn" data-tab="soldiers" type="button">
+      <span class="nav-icon">🪖</span>
+      <span>士兵</span>
+      <span id="nav-dot-soldiers" class="nav-dot"></span>
+    </button>
+    <button class="nav-btn" data-tab="shop" type="button">
+      <span class="nav-icon">🎒</span>
+      <span>商店</span>
+      <span id="nav-dot-shop" class="nav-dot"></span>
+    </button>
+  </nav>
+
+  <!-- Recruit Modal (Choose One) -->
+  <div id="recruit-modal" class="modal-backdrop bottom-align">
+    <div class="recruit-header">
+      <div class="recruit-kicker">解锁新兵种</div>
+      <div class="recruit-title">从两名士兵中选一名</div>
+    </div>
+    <div id="recruit-grid" class="recruit-grid"></div>
+  </div>
+
+  <!-- Generic Dialog / Missions / Defeat Result Modal -->
+  <div id="dialog-modal" class="modal-backdrop">
+    <div id="dialog-box" class="dialog-box"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-msg"></div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     AUDIO ENGINE (Web Audio API, Zero External Files)
+  ========================================================= */
+  const Sound = (() => {
+    let ctx = null;
+    let muted = false;
+    let lastShotTime = 0;
+
+    function ensure() {
+      if (muted) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function playNoise(duration, freq, gainVal, type = 'bandpass') {
+      const c = ensure();
+      if (!c) return;
+      const now = c.currentTime;
+      const size = Math.max(1, Math.floor(c.sampleRate * duration));
+      const buf = c.createBuffer(1, size, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < size; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (size * 0.4));
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filter = c.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.setValueAtTime(freq, now);
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start(now);
+    }
+
+    function playTone(f0, f1, dur, gainVal, wave = 'triangle') {
+      const c = ensure();
+      if (!c) return;
+      const now = c.currentTime;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(f0, now);
+      if (f1 !== f0) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+
+    return {
+      unlock() { ensure(); },
+      toggleMute() { muted = !muted; return muted; },
+      shot(unitId) {
+        const now = performance.now();
+        if (now - lastShotTime < 44) return;
+        lastShotTime = now;
+        if (unitId === 'sniper') {
+          playNoise(0.14, 900, 0.14, 'highpass');
+          playTone(260, 58, 0.15, 0.13, 'sawtooth');
+        } else if (unitId === 'shotgun') {
+          playNoise(0.12, 650, 0.14, 'lowpass');
+        } else if (unitId === 'mortar' || unitId === 'grenadier' || unitId === 'rocketeer') {
+          playTone(170, 75, 0.11, 0.11, 'sine');
+        } else if (unitId === 'flamer') {
+          playNoise(0.1, 520, 0.055, 'bandpass');
+        } else if (unitId === 'gunner') {
+          playNoise(0.04, 1750, 0.055, 'bandpass');
+        } else {
+          playNoise(0.055, 1300, 0.075, 'bandpass');
+        }
+      },
+      explosion(big = false) {
+        playNoise(big ? 0.34 : 0.18, big ? 180 : 320, big ? 0.22 : 0.12, 'lowpass');
+        playTone(big ? 115 : 150, 32, big ? 0.32 : 0.16, big ? 0.18 : 0.1, 'sine');
+      },
+      jet() { playNoise(0.95, 520, 0.16, 'bandpass'); playTone(420, 140, 0.85, 0.06, 'sawtooth'); },
+      cryo() { playTone(1300, 320, 0.42, 0.14, 'sine'); playNoise(0.32, 2400, 0.12, 'highpass'); },
+      zap() { playTone(920, 280, 0.09, 0.08, 'sawtooth'); },
+      coin() { playTone(1046, 1568, 0.075, 0.04, 'sine'); },
+      upgrade() { playTone(523, 659, 0.08, 0.09); setTimeout(() => playTone(659, 880, 0.11, 0.09), 55); },
+      recruit() { playTone(523, 523, 0.09, 0.1); setTimeout(() => playTone(659, 659, 0.09, 0.1), 75); setTimeout(() => playTone(784, 1046, 0.22, 0.12), 150); },
+      breach() { playTone(150, 65, 0.2, 0.14, 'sawtooth'); },
+      stageClear() { [523, 659, 784, 1046].forEach((f, idx) => setTimeout(() => playTone(f, f * 1.02, 0.18, 0.1), idx * 80)); }
+    };
+  })();
+
+  /* =========================================================
+     8 REAL SOLDIER UNITS (Matches Screenshot 1000166992 4x2 Grid!)
+  ========================================================= */
+  const UNIT_KEYS = ['rifleman', 'gunner', 'sniper', 'mortar', 'flamer', 'grenadier', 'rocketeer', 'shotgun'];
+
+  const UNIT_DEFS = {
+    rifleman: {
+      id: 'rifleman', name: '步枪兵', desc: '稳定精准的单发点射',
+      helmetColor: '#589d58', helmetShade: '#3d743d', shirtColor: '#e4e8ee',
+      baseDmg: 8, dmgPerLv: 1.05, baseFireRate: 1.8, ratePerLv: 0.13,
+      baseCost: 8, costMult: 1.24, pierce: 1, splash: 0,
+      tracerColor: '#ffe799', tracerWidth: 1.7
+    },
+    gunner: {
+      id: 'gunner', name: '机枪手', desc: '近距离高速连续扫射',
+      helmetColor: '#98a3b3', helmetShade: '#697485', shirtColor: '#dde3ec',
+      baseDmg: 3.5, dmgPerLv: 0.6, baseFireRate: 7.0, ratePerLv: 0.48,
+      baseCost: 22, costMult: 1.25, pierce: 1, splash: 0,
+      tracerColor: '#f8d264', tracerWidth: 1.5
+    },
+    sniper: {
+      id: 'sniper', name: '狙击手', desc: '慢速强力，穿透10个目标',
+      helmetColor: '#a2acb9', helmetShade: '#707b8a', shirtColor: '#d9dfe8',
+      baseDmg: 32, dmgPerLv: 4.2, baseFireRate: 0.75, ratePerLv: 0.06,
+      baseCost: 26, costMult: 1.26, pierce: 10, splash: 0,
+      tracerColor: '#ffffff', tracerWidth: 2.6
+    },
+    mortar: {
+      id: 'mortar', name: '迫击炮手', desc: '高抛重型炮弹，超大范围轰炸',
+      helmetColor: '#6f8564', helmetShade: '#4c5e44', shirtColor: '#d9dfd6',
+      baseDmg: 28, dmgPerLv: 3.6, baseFireRate: 0.65, ratePerLv: 0.05,
+      baseCost: 48, costMult: 1.27, pierce: 1, splash: 58, isHighArc: true,
+      tracerColor: '#ffaa44', tracerWidth: 2.8
+    },
+    flamer: {
+      id: 'flamer', name: '喷火兵', desc: '喷射烈焰，持续灼烧尸群',
+      helmetColor: '#8d96a6', helmetShade: '#5d6675', shirtColor: '#e6a65c',
+      baseDmg: 9.5, dmgPerLv: 1.4, baseFireRate: 4.2, ratePerLv: 0.28,
+      baseCost: 36, costMult: 1.26, pierce: 1, splash: 0, isFlame: true,
+      tracerColor: '#ff7b29', tracerWidth: 3.0
+    },
+    grenadier: {
+      id: 'grenadier', name: '榴弹兵', desc: '抛射榴弹，范围爆炸清群',
+      helmetColor: '#c79248', helmetShade: '#8c6127', shirtColor: '#e0e3e8',
+      baseDmg: 20, dmgPerLv: 2.6, baseFireRate: 0.95, ratePerLv: 0.07,
+      baseCost: 58, costMult: 1.27, pierce: 1, splash: 44,
+      tracerColor: '#ff9640', tracerWidth: 2.4
+    },
+    rocketeer: {
+      id: 'rocketeer', name: '火箭兵', desc: '直飞火箭弹，精准定点爆破',
+      helmetColor: '#5c78a8', helmetShade: '#3d537a', shirtColor: '#dce3ef',
+      baseDmg: 36, dmgPerLv: 4.8, baseFireRate: 0.72, ratePerLv: 0.055,
+      baseCost: 85, costMult: 1.28, pierce: 1, splash: 50, isRocket: true,
+      tracerColor: '#ff5d47', tracerWidth: 2.8
+    },
+    shotgun: {
+      id: 'shotgun', name: '霰弹枪手', desc: '每次齐射5枚霰弹横扫前排',
+      helmetColor: '#b05d5d', helmetShade: '#7a3b3b', shirtColor: '#e3dede',
+      baseDmg: 8.5, dmgPerLv: 1.15, baseFireRate: 1.5, ratePerLv: 0.11,
+      baseCost: 70, costMult: 1.27, pierce: 1, splash: 0, pellets: 5,
+      tracerColor: '#ffd27d', tracerWidth: 1.6
+    }
+  };
+
+  /* =========================================================
+     12 REAL ACTIVE SKILLS (Matches Screenshots 1000166987 & 1000166988!)
+  ========================================================= */
+  const SKILL_DEFS = [
+    { id: 'airstrike', name: '空袭', icon: '✈️', rarity: 'common', rarityLabel: '普通', cd: 22, desc: '战机低空掠过，地毯式轰炸尸潮' },
+    { id: 'bullethail', name: '弹雨', icon: '🌧️', rarity: 'common', rarityLabel: '普通', cd: 18, desc: '墙头倾泻26发穿透弹幕覆盖全场' },
+    { id: 'artillery', name: '炮火支援', icon: '💣', rarity: 'common', rarityLabel: '普通', cd: 20, desc: '呼叫5发重型榴弹精准轰击尸堆' },
+    { id: 'flashbang', name: '闪光弹', icon: '💥', rarity: 'uncommon', rarityLabel: '优良', cd: 19, desc: '强光震晕全体丧尸 3.5 秒并造成伤害' },
+    { id: 'firebarrel', name: '燃烧桶', icon: '🛢️', rarity: 'uncommon', rarityLabel: '优良', cd: 20, desc: '投掷燃油桶点燃全场尸堆持续灼烧' },
+    { id: 'wallmines', name: '墙脚地雷', icon: '⚙️', rarity: 'uncommon', rarityLabel: '优良', cd: 17, desc: '引爆墙脚预埋地雷炸飞攀爬尸群' },
+    { id: 'cryoshell', name: '冰冻炮弹', icon: '❄️', rarity: 'rare', rarityLabel: '稀有', cd: 22, desc: '液氮冲击波冻结全场丧尸 5 秒' },
+    { id: 'arcbullets', name: '电弧子弹', icon: '⚡', rarity: 'rare', rarityLabel: '稀有', cd: 24, desc: '6 秒内全体士兵子弹附带链式闪电' },
+    { id: 'missiles', name: '导弹齐射', icon: '🚀', rarity: 'rare', rarityLabel: '稀有', cd: 23, desc: '发射 8 枚追踪导弹打击最高攀爬者' },
+    { id: 'overdrive', name: '火力全开', icon: '🔥', rarity: 'legendary', rarityLabel: '传说', cd: 26, desc: '7 秒内全体士兵射速翻倍' },
+    { id: 'chainblast', name: '连锁爆炸', icon: '🧨', rarity: 'legendary', rarityLabel: '传说', cd: 25, desc: '在尸潮中连续引爆 12 次高伤爆破' },
+    { id: 'abszero', name: '极寒封锁', icon: '🧊', rarity: 'mythic', rarityLabel: '神话', cd: 28, desc: '极寒风暴冰封全场 7 秒并造成巨额碎冰伤害' }
+  ];
+
+  const SKILL_MAP = Object.fromEntries(SKILL_DEFS.map(s => [s.id, s]));
+  const SLOT_UNLOCK_COSTS = [0, 120, 300];
+  const UNLOCK_COSTS = [45, 160, 420, 950, 2200, 5000, 11000];
+
+  /* =========================================================
+     5-STAGE CHAPTERS (旧城 1-1..1-5, 港口 2-1..2-5, etc.)
+  ========================================================= */
+  const DISTRICTS = ['旧城', '港口', '市中心', '工业区', '要塞', '冰封大坝'];
+  const DISTRICT_THEMES = [
+    { skyTop: '#0a0f19', skyMid: '#151f31', skyBot: '#202b3d', cloud: 'rgba(55,68,90,0.22)', crescent: false, fires: 1 },
+    { skyTop: '#08151c', skyMid: '#112733', skyBot: '#1c3642', cloud: 'rgba(38,88,104,0.22)', crescent: false, fires: 2 },
+    { skyTop: '#0c0d1f', skyMid: '#181c3a', skyBot: '#24294a', cloud: 'rgba(72,48,110,0.22)', crescent: true, fires: 2 },
+    { skyTop: '#170e0c', skyMid: '#291a16', skyBot: '#4a2920', cloud: 'rgba(130,62,32,0.24)', crescent: true, fires: 3 },
+    { skyTop: '#18090e', skyMid: '#2b121b', skyBot: '#54202f', cloud: 'rgba(148,36,52,0.24)', crescent: true, fires: 3 },
+    { skyTop: '#182136', skyMid: '#373554', skyBot: '#8b5e6d', cloud: 'rgba(120,136,162,0.28)', crescent: true, fires: 4 }
+  ];
+  const BLOOD_MOON_THEME = {
+    skyTop: '#1c090c', skyMid: '#3b1216', skyBot: '#5e1d1e', cloud: 'rgba(110, 24, 24, 0.32)'
+  };
+
+  function getStageConfig(stageIdx) {
+    const chapter = Math.floor(stageIdx / 5);
+    const sub = (stageIdx % 5) + 1; // 1..5, where 5 is Boss Blood Moon!
+    const district = DISTRICTS[chapter % DISTRICTS.length];
+    const name = `${district} ${chapter + 1}-${sub}`;
+    const isBossStage = sub === 5;
+    // Exponential zombie horde: 80 on 1-1 -> 210 on 1-3 -> 千万级 (10M+) in Chapter 6 to threaten 百万米 walls!
+    const rawZombies = Math.round(80 * Math.pow(1.66, stageIdx) * (isBossStage ? 1.3 : 1));
+    const totalZombies = rawZombies;
+    // Each rendered entity represents `zombiesPerEntity` real zombies so 10M+ hordes run at 60 FPS
+    const targetEntities = Math.min(280, Math.round(80 + stageIdx * 8));
+    const zombiesPerEntity = Math.max(1, Math.ceil(totalZombies / targetEntities));
+    const totalEntities = Math.max(1, Math.ceil(totalZombies / zombiesPerEntity));
+    // True exponential HP curve: 1-1(18) -> 1-2(34) -> 1-3(64, real first wall!) -> Ch6(billions)
+    const zombieHp = Math.round(18 * Math.pow(1.88, stageIdx));
+    // High early pressure so the pyramid visibly climbs and forces tactical upgrades & airstrikes
+    const spawnRate = Math.min(28, 5.2 + stageIdx * 0.85 + (isBossStage ? 1.8 : 0));
+    // Balanced coin reward per coin-dropping kill (50% drop rate!)
+    const coinPerKill = Math.max(2, Math.round(2.5 * Math.pow(1.62, stageIdx)));
+    const clearBonus = Math.round(24 * Math.pow(1.62, stageIdx) * (isBossStage ? 1.8 : 1));
+    return {
+      name, chapter: chapter + 1, sub, isBossStage,
+      totalZombies, totalEntities, zombiesPerEntity,
+      zombieHp, spawnRate, coinPerKill, clearBonus
+    };
+  }
+
+  /* =========================================================
+     PERSISTENT STATE
+  ========================================================= */
+  const SAVE_KEY = 'wall_defense_v2_real';
+
+  function createInitialState() {
+    const cards = {};
+    for (const k of UNIT_KEYS) cards[k] = { lv: 0, shards: 0 };
+    cards.rifleman = { lv: 1, shards: 0 };
+
+    const skills = {};
+    for (const s of SKILL_DEFS) skills[s.id] = { unlocked: false, lv: 0, shards: 0 };
+    skills.airstrike = { unlocked: true, lv: 1, shards: 0 };
+
+    return {
+      coins: 18,
+      diamonds: 60,
+      blueprints: 10,
+      skillTickets: 2,
+      freeCrates: 1,
+      stageIdx: 0,
+      maxStageIdx: 0,
+      bossesCleared: {},
+      wallLv: 1,
+      wallHp: 20,
+      wallMaxHp: 20,
+      units: { rifleman: { lv: 1 } },
+      unitOrder: ['rifleman'],
+      cards,
+      skills,
+      unlockedSlots: 1,
+      equippedSkills: ['airstrike', null, null],
+      summonCount: 0,
+      shop: {
+        freeGiftClaimed: false,
+        permCoin2x: false,
+        autoCastUnlocked: false,
+        autoCastEnabled: false
+      },
+      stats: {
+        totalKills: 0,
+        wins: 0,
+        upgrades: 0,
+        skillsCast: 0,
+        bossesKilled: 0
+      },
+      claimedDailies: {},
+      milestoneIdx: 0,
+      speedMult: 1,
+      paused: false,
+      modalOpen: false
+    };
+  }
+
+  let state = createInitialState();
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (p && typeof p.coins === 'number' && p.units && p.units.rifleman) {
+        const base = createInitialState();
+        state = {
+          ...base,
+          ...p,
+          cards: { ...base.cards, ...(p.cards || {}) },
+          skills: { ...base.skills, ...(p.skills || {}) },
+          shop: { ...base.shop, ...(p.shop || {}) },
+          stats: { ...base.stats, ...(p.stats || {}) },
+          paused: false,
+          modalOpen: false
+        };
+      }
+    } catch (_) {}
+  }
+
+  function persistSave() {
+    try {
+      const { paused, modalOpen, ...clean } = state;
+      localStorage.setItem(SAVE_KEY, JSON.stringify(clean));
+    } catch (_) {}
+  }
+
+  /* =========================================================
+     MISSIONS & MILESTONES (Ad-Free!)
+  ========================================================= */
+  const MILESTONES = [
+    { title: '将城墙升至 7.5 米', check: () => getWallHeightM() >= 7.5, prog: () => `${getWallHeightM()}/7.5米`, pct: () => Math.min(100, (getWallHeightM() / 7.5) * 100), reward: 20 },
+    { title: '步枪兵升至 ★1 (5级)', check: () => (state.units.rifleman?.lv || 0) >= 5, prog: () => `${state.units.rifleman?.lv || 0}/5级`, pct: () => Math.min(100, ((state.units.rifleman?.lv || 0) / 5) * 100), reward: 25 },
+    { title: '招募第 2 个兵种', check: () => state.unitOrder.length >= 2, prog: () => `${state.unitOrder.length}/2`, pct: () => Math.min(100, (state.unitOrder.length / 2) * 100), reward: 35 },
+    { title: '击败第 1 章首领 (旧城 1-5)', check: () => !!state.bossesCleared[0], prog: () => `${Math.min(5, state.maxStageIdx + (state.bossesCleared[0] ? 1 : 0))}/5`, pct: () => state.bossesCleared[0] ? 100 : Math.min(90, (state.maxStageIdx / 4) * 90), reward: 60 },
+    { title: '解锁第 2 个技能槽', check: () => state.unlockedSlots >= 2, prog: () => `${state.unlockedSlots}/2`, pct: () => Math.min(100, (state.unlockedSlots / 2) * 100), reward: 50 },
+    { title: '击败第 2 章首领 (港口 2-5)', check: () => !!state.bossesCleared[1], prog: () => `${Math.min(10, state.maxStageIdx)}/10`, pct: () => state.bossesCleared[1] ? 100 : Math.min(90, (state.maxStageIdx / 9) * 90), reward: 100 }
+  ];
+
+  const DAILIES = [
+    { id: 'd_kills', title: '击杀 150 只僵尸', target: 150, val: () => state.stats.totalKills, reward: 20 },
+    { id: 'd_wins', title: '赢得 3 场战斗', target: 3, val: () => state.stats.wins, reward: 25 },
+    { id: 'd_upg', title: '强化城墙或士兵 15 次', target: 15, val: () => state.stats.upgrades, reward: 15 },
+    { id: 'd_skill', title: '释放 5 次主动技能', target: 5, val: () => state.stats.skillsCast, reward: 20 },
+    { id: 'd_boss', title: '击败 1 名泰坦首领', target: 1, val: () => state.stats.bossesKilled, reward: 35 }
+  ];
+
+  /* =========================================================
+     DERIVED FORMULAS
+  ========================================================= */
+  function getWallHeightM(lv = state.wallLv) {
+    if (lv <= 6) return 5 + (lv - 1) * 2.5;
+    // Exponential megastructure wall growth: reaches 百万米 (1,000,000m+) by late Chapter 6!
+    return Math.round(17.5 * Math.pow(1.42, lv - 6));
+  }
+
+  function formatMeters(m) {
+    if (m >= 1e8) return (m / 1e8).toFixed(2) + '亿米';
+    if (m >= 1e4) return (m / 1e4).toFixed(1) + '万米';
+    if (m >= 100) return Math.round(m) + '米';
+    return (Number.isInteger(m) ? m : m.toFixed(1)) + '米';
+  }
+
+  function getWallCost(lv = state.wallLv) {
+    // Affordable wall scaling so players can steadily raise wall height alongside unit levels
+    return Math.floor(22 * Math.pow(1.34, lv - 1));
+  }
+
+  function getUnitStats(unitId) {
+    const def = UNIT_DEFS[unitId];
+    const u = state.units[unitId];
+    if (!def || !u) return null;
+    const lv = u.lv;
+    const stars = Math.min(5, Math.floor(lv / 5));
+    const prestige = Math.floor(lv / 5);
+    const men = 1 + prestige;
+    const cardLv = state.cards[unitId]?.lv || 0;
+    const cardMult = 1 + cardLv * 0.06;
+    // Exponential idle-defense scaling: +13.5% per level + x1.45 spike every 5 levels (star/man milestone)
+    const rawDmg = def.baseDmg * Math.pow(1.135, lv - 1) * Math.pow(1.45, prestige) * cardMult;
+    const dmg = rawDmg >= 100 ? Math.round(rawDmg) : +rawDmg.toFixed(1);
+    const shotsPerSec = +(def.baseFireRate + Math.min(35, (lv - 1) * def.ratePerLv * 0.7 + prestige * 0.45)).toFixed(1);
+    const cost = Math.floor(def.baseCost * Math.pow(def.costMult, lv - 1));
+    const starProgress = (lv % 5) / 5;
+    return { lv, stars, men, dmg, shotsPerSec, cost, starProgress, cardLv };
+  }
+
+  function getTotalDps() {
+    let total = 0;
+    for (const id of state.unitOrder) {
+      const def = UNIT_DEFS[id];
+      const s = getUnitStats(id);
+      if (s) total += s.dmg * s.shotsPerSec * (def.pellets ? 2.5 : 1);
+    }
+    return total;
+  }
+
+  function getNextUnlockCost() {
+    const unlockedCount = state.unitOrder.length;
+    if (unlockedCount >= UNIT_KEYS.length) return null;
+    return UNLOCK_COSTS[Math.min(unlockedCount - 1, UNLOCK_COSTS.length - 1)];
+  }
+
+  function formatNum(n) {
+    if (n >= 1e12) return (n / 1e12).toFixed(2) + '兆';
+    if (n >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+    if (n >= 1e4) return (n / 1e4).toFixed(1) + '万';
+    return Math.floor(n).toLocaleString('zh-CN');
+  }
+
+  /* =========================================================
+     TOAST & BANNER HELPERS
+  ========================================================= */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast-msg');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  let bannerTimer = null;
+  function triggerBanner(titleHtml, subText = '', isPlain = false) {
+    const el = document.getElementById('event-banner');
+    const t = document.getElementById('banner-title');
+    if (isPlain) t.textContent = titleHtml; else t.innerHTML = titleHtml;
+    document.getElementById('banner-sub').textContent = subText;
+    el.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  /* =========================================================
+     BATTLEFIELD SIMULATION
+  ========================================================= */
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let viewW = 400, viewH = 380, dpr = 1;
+  let geo = { groundY: 340, wallX: 68, wallW: 54, pxPerMeter: 18, wallTopY: 250 };
+
+  let stageCfg = getStageConfig(0);
+  let zombiesToSpawn = 0;
+  let zombiesRemaining = 0;
+  let stageCoinsEarned = 0;
+  let spawnTimer = 0;
+  let zombies = [];
+  let tracers = [];
+  let grenades = [];
+  let particles = [];
+  let popups = [];
+  let explosions = [];
+  let muzzleFlashes = [];
+  let shells = [];
+  let ragdolls = [];
+  let smokes = [];
+  let flyingCoins = [];
+  let tapPings = [];
+  let lightningBolts = [];
+  let flameJets = [];
+  let shockwaves = [];
+  let airstrike = null;
+  let screenShake = 0;
+  let skyFlash = 0;
+  let nextSkyFlashTimer = 8;
+  let soldierStates = {};
+  let skillCooldowns = {};
+  let overdriveTimer = 0;
+  let arcBulletsTimer = 0;
+  let bossSpawned = false;
+  let spotTargetX = 180;
+  let pilePeakM = 0;
+  let displayedPeakM = 0;
+  let stageTransitionTimer = 0;
+  let stageOver = false;
+  let recruitModalOpenedAt = 0;
+  let activeTab = 'battle';
+
+  let buildings = [];
+  let rainDrops = [];
+  let stars = [];
+  let dmgPopups = [];
+  let pileCountLive = 0;
+  let pileFireGlow = 0;
+  const PILE_COL_W = 8;
+  const PILE_COLS = 34;
+  let pileCols = new Float32Array(PILE_COLS);
+
+  function initAtmosphere() {
+    buildings = [
+      { xRatio: 0.0, wRatio: 0.075, hRatio: 0.44, seed: 11 },
+      { xRatio: 0.055, wRatio: 0.09, hRatio: 0.58, seed: 23 },
+      { xRatio: 0.13, wRatio: 0.08, hRatio: 0.36, seed: 37 },
+      { xRatio: 0.21, wRatio: 0.07, hRatio: 0.28, seed: 51 }
+    ];
+    rainDrops = [];
+    for (let i = 0; i < 40; i++) {
+      rainDrops.push({ x: Math.random(), y: Math.random(), len: 8 + Math.random() * 9, speed: 0.75 + Math.random() * 0.55 });
+    }
+    stars = [];
+    for (let i = 0; i < 28; i++) {
+      stars.push({ x: Math.random(), y: 0.04 + Math.random() * 0.44, r: 0.7 + Math.random() * 1.1, phase: Math.random() * Math.PI * 2 });
+    }
+  }
+
+  function updateGeometry() {
+    const wallM = getWallHeightM();
+    geo.groundY = Math.round(viewH * 0.91);
+    geo.wallX = Math.round(viewW * 0.16);
+    geo.wallW = Math.max(46, Math.round(viewW * 0.145));
+    const targetWallPx = Math.min(viewH * 0.56, Math.max(viewH * 0.34, viewH * (0.34 + Math.min(wallM - 5, 20) * 0.011)));
+    geo.pxPerMeter = targetWallPx / wallM;
+    geo.wallTopY = geo.groundY - wallM * geo.pxPerMeter;
+  }
+
+  function resizeCanvas() {
+    const wrap = document.getElementById('battlefield-wrap');
+    const rect = wrap.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    viewW = Math.max(280, Math.floor(rect.width));
+    viewH = Math.max(200, Math.floor(rect.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    updateGeometry();
+    renderBattlefield();
+  }
+
+  function startStage(idx, showBanner = true) {
+    state.stageIdx = Math.max(0, idx);
+    state.maxStageIdx = Math.max(state.maxStageIdx || 0, state.stageIdx);
+    stageCfg = getStageConfig(state.stageIdx);
+    zombiesToSpawn = stageCfg.totalEntities;
+    zombiesRemaining = stageCfg.totalZombies;
+    stageCoinsEarned = 0;
+    spawnTimer = 0.2;
+    zombies = [];
+    tracers = [];
+    grenades = [];
+    explosions = [];
+    muzzleFlashes = [];
+    shells = [];
+    ragdolls = [];
+    smokes = [];
+    flyingCoins = [];
+    tapPings = [];
+    lightningBolts = [];
+    flameJets = [];
+    shockwaves = [];
+    dmgPopups = [];
+    pileCountLive = 0;
+    airstrike = null;
+    overdriveTimer = 0;
+    arcBulletsTimer = 0;
+    bossSpawned = false;
+    pileCols.fill(0);
+    pilePeakM = 0;
+    displayedPeakM = 0;
+    stageTransitionTimer = 0;
+    stageOver = false;
+    state.wallHp = state.wallMaxHp;
+    soldierStates = {};
+
+    const vanguard = Math.min(7, zombiesToSpawn);
+    for (let v = 0; v < vanguard; v++) {
+      spawnZombie(false);
+      zombies[zombies.length - 1].x = viewW - 10 - v * 16;
+      zombiesToSpawn--;
+    }
+
+    updateGeometry();
+    updateTopHud();
+    updateHpBar();
+    updateMissionStrip();
+    persistSave();
+
+    if (showBanner) {
+      triggerBanner(
+        stageCfg.isBossStage ? `<span class="white-word">血月首领</span> ${stageCfg.name}` : stageCfg.name,
+        `${formatNum(stageCfg.totalZombies)} 只丧尸来袭`,
+        !stageCfg.isBossStage
+      );
+    }
+  }
+
+  /* =========================================================
+     ZOMBIE PYRAMID PHYSICS
+  ========================================================= */
+  function spawnZombie(forceTitan = false) {
+    const isTitan = forceTitan;
+    const isBrute = !isTitan && state.stageIdx >= 2 && Math.random() < 0.09;
+    const isLeaper = !isTitan && !isBrute && state.stageIdx >= 2 && Math.random() < 0.11;
+    const isRunner = !isTitan && !isBrute && !isLeaper && state.stageIdx >= 1 && Math.random() < 0.15;
+    const hpMult = isTitan ? 12.0 : isBrute ? 2.6 : isLeaper ? 0.85 : isRunner ? 0.72 : 1.0;
+    const speedMult = isTitan ? 0.6 : isLeaper ? 1.32 : isRunner ? 1.44 : isBrute ? 0.76 : (0.9 + Math.random() * 0.25);
+    const maxHp = Math.max(4, Math.round(stageCfg.zombieHp * hpMult));
+
+    zombies.push({
+      x: viewW + 10 + Math.random() * 16,
+      y: geo.groundY - 4 - Math.random() * 3,
+      speed: (38 + state.stageIdx * 2.1) * speedMult,
+      hp: maxHp, maxHp,
+      isTitan, isBrute, isLeaper, isRunner,
+      climbing: false,
+      climbDepth: Math.random(),
+      phase: Math.random() * Math.PI * 2,
+      hitFlash: 0,
+      breachCooldown: 0,
+      burnTimer: 0, burnDps: 0,
+      slowTimer: 0, freezeTimer: 0, stunTimer: 0,
+      skinTone: isTitan ? '#b9e864' : isLeaper ? '#b88ae6' : isBrute ? '#aedb62' : (Math.random() < 0.5 ? '#96c96a' : '#84ba5e')
+    });
+  }
+
+  function getPileSurfaceYAtX(x) {
+    const wallRight = geo.wallX + geo.wallW;
+    const dist = x - wallRight;
+    if (dist < 0) return geo.groundY - pileCols[0];
+    const colFloat = dist / PILE_COL_W;
+    const c0 = Math.floor(colFloat);
+    if (c0 >= PILE_COLS) return geo.groundY;
+    const c1 = Math.min(PILE_COLS - 1, c0 + 1);
+    const t = colFloat - c0;
+    return geo.groundY - (pileCols[c0] * (1 - t) + pileCols[c1] * t);
+  }
+
+  function updateZombies(dt) {
+    const wallRight = geo.wallX + geo.wallW;
+    const wallHeightPx = getWallHeightM() * geo.pxPerMeter;
+
+    if (zombiesToSpawn > 0 && !stageOver) {
+      spawnTimer -= dt;
+      while (spawnTimer <= 0 && zombiesToSpawn > 0 && zombies.length < 175) {
+        if (stageCfg.isBossStage && !bossSpawned && zombiesToSpawn <= Math.ceil(stageCfg.totalEntities * 0.35)) {
+          bossSpawned = true;
+          spawnZombie(true);
+          triggerBanner('<span class="white-word">泰坦首领</span> 降临！', '重甲巨尸正在逼近城墙');
+        } else {
+          spawnZombie(false);
+        }
+        zombiesToSpawn--;
+        spawnTimer += 1 / stageCfg.spawnRate;
+      }
+      if (zombies.length >= 175) spawnTimer = 0.08;
+    }
+
+    for (let i = 0; i < PILE_COLS; i++) pileCols[i] *= Math.pow(0.28, dt);
+
+    const colCounts = new Float32Array(PILE_COLS);
+    let inPile = 0;
+    for (let i = 0; i < zombies.length; i++) {
+      const z = zombies[i];
+      const dist = z.x - wallRight;
+      if (dist >= -4 && dist < PILE_COLS * PILE_COL_W) {
+        const col = Math.max(0, Math.min(PILE_COLS - 1, Math.floor(dist / PILE_COL_W)));
+        colCounts[col] += z.isTitan ? 3.2 : z.isBrute ? 1.8 : 1.0;
+        if (dist < 140) inPile++;
+      }
+    }
+    pileCountLive = inPile;
+
+    // Scale pile rise relative to wall visual height so massive late-game hordes truly tower up the wall!
+    const pxPerZ = Math.max(4.4, wallHeightPx / 26);
+    for (let i = 0; i < PILE_COLS; i++) {
+      const targetH = Math.min(wallHeightPx + 5, colCounts[i] * pxPerZ);
+      if (targetH > pileCols[i]) pileCols[i] += (targetH - pileCols[i]) * Math.min(1, dt * 5.6);
+    }
+    if (pileFireGlow > 0) pileFireGlow = Math.max(0, pileFireGlow - dt * 1.4);
+
+    const maxStep = PILE_COL_W * 1.48;
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < PILE_COLS - 1; i++) {
+        if (pileCols[i] - pileCols[i + 1] > maxStep) {
+          const avg = (pileCols[i] + pileCols[i + 1]) * 0.5;
+          pileCols[i] = avg + maxStep * 0.48;
+          pileCols[i + 1] = avg - maxStep * 0.48;
+        }
+        if (pileCols[i + 1] > pileCols[i] + 2) {
+          const tr = (pileCols[i + 1] - pileCols[i]) * 0.55;
+          pileCols[i] += tr;
+          pileCols[i + 1] -= tr;
+        }
+      }
+    }
+    for (let i = 0; i < PILE_COLS; i++) pileCols[i] = Math.max(0, Math.min(wallHeightPx + 4, pileCols[i]));
+
+    let highestPx = 0;
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      const z = zombies[i];
+      if (z.hitFlash > 0) z.hitFlash -= dt;
+      if (z.breachCooldown > 0) z.breachCooldown -= dt;
+      if (z.slowTimer > 0) z.slowTimer -= dt;
+      if (z.freezeTimer > 0) z.freezeTimer -= dt;
+      if (z.stunTimer > 0) z.stunTimer -= dt;
+
+      if (z.burnTimer > 0) {
+        z.burnTimer -= dt;
+        z.hp -= z.burnDps * dt;
+        if (Math.random() < dt * 7 && particles.length < 180) {
+          particles.push({
+            x: z.x + (Math.random() - 0.5) * 4, y: z.y - 6,
+            vx: (Math.random() - 0.5) * 14, vy: -26 - Math.random() * 18,
+            size: 2.1, color: Math.random() < 0.5 ? '#ff7b29' : '#ffe066', life: 0.25, maxLife: 0.25
+          });
+        }
+        if (z.hp <= 0) { killZombieAtIndex(i, true); continue; }
+      }
+
+      const slowFactor = z.stunTimer > 0 ? 0.04 : z.freezeTimer > 0 ? 0.2 : z.slowTimer > 0 ? 0.52 : 1.0;
+      z.phase += dt * (z.climbing ? 9 : 11) * slowFactor;
+
+      const distToWall = z.x - wallRight;
+      const surfaceY = getPileSurfaceYAtX(z.x);
+      const pileHHere = geo.groundY - surfaceY;
+
+      if (distToWall > 4) {
+        const climbSlow = pileHHere > 8 ? (z.isLeaper ? 0.78 : 0.56) : 1.0;
+        z.x -= z.speed * climbSlow * slowFactor * dt;
+        z.climbing = pileHHere > 6;
+      } else {
+        z.x = wallRight + 2 + Math.sin(z.phase * 0.7) * 2.5;
+        z.climbing = true;
+      }
+
+      const targetY = Math.max(geo.wallTopY - 2, surfaceY - 3 + z.climbDepth * Math.min(18, pileHHere * 0.55));
+      if (z.y > targetY) z.y -= Math.min(z.y - targetY, (z.speed * 0.85 + 28) * slowFactor * dt);
+      else z.y += Math.min(targetY - z.y, 120 * dt);
+
+      const zHeightPx = Math.max(0, geo.groundY - z.y);
+      if (zHeightPx > highestPx) highestPx = zHeightPx;
+
+      if (z.x <= wallRight + 10 && z.y <= geo.wallTopY + 5 && z.breachCooldown <= 0) {
+        z.breachCooldown = 1.6;
+        damageWall(z.isTitan ? 3 : 1);
+        spawnBloodBurst(z.x, z.y, '#ff5959', 6);
+        zombies.splice(i, 1);
+        zombiesRemaining = Math.max(0, zombiesRemaining - stageCfg.zombiesPerEntity);
+        updateTopHud();
+      }
+    }
+
+    pilePeakM = Math.min(getWallHeightM(), highestPx / geo.pxPerMeter);
+    displayedPeakM += (pilePeakM - displayedPeakM) * Math.min(1, dt * 6);
+  }
+
+  function damageWall(amount) {
+    if (stageOver) return;
+    state.wallHp = Math.max(0, state.wallHp - amount);
+    screenShake = Math.max(screenShake, 6);
+    Sound.breach();
+    updateHpBar();
+    const hpOuter = document.querySelector('.hp-bar-outer');
+    if (hpOuter) { hpOuter.classList.remove('hp-hit'); void hpOuter.offsetWidth; hpOuter.classList.add('hp-hit'); }
+
+    if (state.wallHp <= 0) {
+      stageOver = true;
+      state.paused = true;
+      const killed = stageCfg.totalZombies - zombiesRemaining;
+      const pct = Math.round((killed / Math.max(1, stageCfg.totalZombies)) * 100);
+      const settleBonus = Math.max(12, Math.round(stageCoinsEarned * 0.35 + killed * 0.4));
+      state.coins += settleBonus;
+      updateTopHud();
+      persistSave();
+
+      // Real-game "城市失守" Result Modal (Matches 1000166996!)
+      const prevStageLabel = state.stageIdx > 0 ? getStageConfig(state.stageIdx - 1).name : null;
+      const box = document.getElementById('dialog-box');
+      box.innerHTML = `
+        <div style="font-size:13px;font-weight:800;color:#9ba7ba;">${stageCfg.name}</div>
+        <div class="dialog-title danger">城市失守</div>
+        <div class="defeat-stat-big">💀 <span>${formatNum(killed)} / ${formatNum(stageCfg.totalZombies)}</span></div>
+        <div class="defeat-prog-outer"><div class="defeat-prog-fill" style="width:${pct}%"></div></div>
+        <div style="font-size:13px;font-weight:800;color:#cfd9e8;">已消灭 ${pct}%</div>
+        <div class="defeat-reward-pill">+${formatNum(settleBonus)} 🪙 战损补贴</div>
+        <div class="dialog-actions" style="margin-top:4px;">
+          <button id="defeat-retry" class="dialog-btn primary" type="button">重玩本关</button>
+          ${prevStageLabel ? `<button id="defeat-prev" class="dialog-btn secondary" type="button">退回 ${prevStageLabel}</button>` : ''}
+        </div>
+      `;
+      document.getElementById('dialog-modal').classList.add('open');
+      document.getElementById('defeat-retry').addEventListener('click', () => {
+        closeDialog();
+        state.paused = false;
+        startStage(state.stageIdx, true);
+      });
+      if (prevStageLabel) {
+        document.getElementById('defeat-prev').addEventListener('click', () => {
+          closeDialog();
+          state.paused = false;
+          startStage(state.stageIdx - 1, true);
+        });
+      }
+    }
+  }
+
+  function killZombieAtIndex(idx, awardCoin = true) {
+    const z = zombies[idx];
+    if (!z) return;
+    state.stats.totalKills = (state.stats.totalKills || 0) + 1;
+    if (z.isTitan) state.stats.bossesKilled = (state.stats.bossesKilled || 0) + 1;
+
+    spawnBloodBurst(z.x, z.y, z.isTitan ? '#d0f56c' : z.isBrute ? '#b7e35b' : '#8bc85b', z.isTitan ? 16 : z.isBrute ? 8 : 5);
+
+    if (ragdolls.length < 26) {
+      ragdolls.push({
+        x: z.x, y: z.y - 4,
+        vx: 28 + Math.random() * 48, vy: -45 - Math.random() * 55,
+        rot: 0, vrot: (Math.random() < 0.5 ? 1 : -1) * (6 + Math.random() * 7),
+        scale: z.isTitan ? 1.8 : z.isBrute ? 1.3 : 0.95,
+        color: z.skinTone || '#96c96a', life: 0.5, maxLife: 0.5
+      });
+    }
+
+    // ~50% coin drop chance for normal zombies (Titans & Brutes always drop!)
+    const dropsCoin = awardCoin && (z.isTitan || z.isBrute || Math.random() < 0.5);
+    if (dropsCoin) {
+      const coinMult = state.shop.permCoin2x ? 2 : 1;
+      const reward = (z.isTitan ? stageCfg.coinPerKill * 18 : z.isBrute ? stageCfg.coinPerKill * 3 : stageCfg.coinPerKill) * coinMult;
+      state.coins += reward;
+      stageCoinsEarned += reward;
+      popups.push({
+        x: z.x + (Math.random() - 0.5) * 14, y: z.y - 8, vy: -38,
+        text: `+${formatNum(reward)}`, life: z.isTitan ? 1.2 : 0.85, maxLife: z.isTitan ? 1.2 : 0.85
+      });
+      if ((z.isTitan || z.isBrute || Math.random() < 0.28) && flyingCoins.length < 18) {
+        flyingCoins.push({ x: z.x, y: z.y - 6, startX: z.x, startY: z.y - 6, t: 0, duration: 0.52 });
+      }
+      if (z.isTitan) {
+        state.diamonds += 15;
+        Sound.stageClear();
+        triggerBanner('<span class="white-word">泰坦</span> 击杀！', `+${formatNum(reward)} 金币  +15 💎`);
+      } else if (Math.random() < 0.35) {
+        Sound.coin();
+      }
+    }
+
+    zombies.splice(idx, 1);
+    zombiesRemaining = Math.max(0, zombiesRemaining - stageCfg.zombiesPerEntity);
+    updateTopHud();
+    refreshUpgradeButtons();
+    updateMissionStrip();
+  }
+
+  /* =========================================================
+     DEFENDERS (Every Individual Soldier Fires Independently!)
+  ========================================================= */
+  function getDefenderPositions() {
+    const soldiers = [];
+    const maxPerType = state.unitOrder.length <= 2 ? 4 : state.unitOrder.length <= 3 ? 3 : 2;
+    for (const id of state.unitOrder) {
+      const stats = getUnitStats(id);
+      if (!stats) continue;
+      const count = Math.min(maxPerType, stats.men);
+      for (let m = 0; m < count; m++) {
+        soldiers.push({ id, idx: m, key: `${id}_${m}`, countInType: count });
+      }
+    }
+
+    const total = soldiers.length;
+    const result = [];
+    for (let i = 0; i < total; i++) {
+      const s = soldiers[i];
+      let x, y;
+      if (total <= 6) {
+        const frac = total === 1 ? 0.68 : 0.14 + (i / (total - 1)) * 0.76;
+        x = geo.wallX + geo.wallW * frac;
+        y = geo.wallTopY - 2;
+      } else {
+        const frontCount = Math.ceil(total / 2);
+        const isFront = i < frontCount;
+        const rowIdx = isFront ? i : i - frontCount;
+        const rowLen = isFront ? frontCount : total - frontCount;
+        const frac = rowLen === 1 ? 0.52 : 0.12 + (rowIdx / (rowLen - 1)) * 0.78;
+        x = geo.wallX + geo.wallW * frac;
+        y = isFront ? geo.wallTopY - 2 : geo.wallTopY - 12;
+      }
+      result.push({ id: s.id, key: s.key, countInType: s.countInType, x, y });
+    }
+    return result;
+  }
+
+  function spawnMuzzleAndShell(x, y, color) {
+    muzzleFlashes.push({ x, y, color, life: 0.06, maxLife: 0.06, r: 4.5 + Math.random() * 2.5 });
+    if (shells.length < 34 && Math.random() < 0.5) {
+      shells.push({
+        x: x - 3, y: y - 1, vx: -26 - Math.random() * 24, vy: -42 - Math.random() * 30,
+        rot: Math.random() * Math.PI, vrot: (Math.random() - 0.5) * 18, life: 0.6
+      });
+    }
+  }
+
+  function updateDefenders(dt) {
+    const defenders = getDefenderPositions();
+    const wallRight = geo.wallX + geo.wallW;
+
+    for (const key in soldierStates) {
+      if (soldierStates[key].recoil > 0) soldierStates[key].recoil = Math.max(0, soldierStates[key].recoil - dt * 16);
+    }
+    if (overdriveTimer > 0) overdriveTimer = Math.max(0, overdriveTimer - dt);
+    if (arcBulletsTimer > 0) arcBulletsTimer = Math.max(0, arcBulletsTimer - dt);
+
+    if (zombies.length === 0 || stageOver) return;
+
+    const rateBuff = overdriveTimer > 0 ? 2.0 : 1.0;
+
+    for (let dIdx = 0; dIdx < defenders.length; dIdx++) {
+      const d = defenders[dIdx];
+      const def = UNIT_DEFS[d.id];
+      const stats = getUnitStats(d.id);
+      if (!def || !stats) continue;
+
+      const perSoldierRate = Math.max(0.25, (stats.shotsPerSec * rateBuff) / Math.max(1, d.countInType));
+      const interval = 1 / perSoldierRate;
+
+      if (!soldierStates[d.key]) {
+        soldierStates[d.key] = { timer: (dIdx % 5) * (interval * 0.22), recoil: 0, aimAngle: 0.45 };
+      }
+
+      const ss = soldierStates[d.key];
+      ss.timer -= dt;
+
+      let shots = 0;
+      while (ss.timer <= 0 && zombies.length > 0 && shots < 3) {
+        ss.timer += interval;
+        shots++;
+
+        let bestIdx = -1;
+        let bestScore = -Infinity;
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          if (z.x > viewW + 4) continue;
+          const score = (geo.groundY - z.y) * 2.2 + Math.max(0, 300 - (z.x - wallRight)) + Math.random() * 26;
+          if (score > bestScore) { bestScore = score; bestIdx = i; }
+        }
+        if (bestIdx === -1) break;
+
+        const target = zombies[bestIdx];
+        const shoulderX = d.x + 1;
+        const shoulderY = d.y - 8;
+        const aimAngle = Math.atan2(target.y - 5 - shoulderY, target.x - shoulderX);
+        ss.aimAngle = aimAngle;
+        ss.recoil = 1.0;
+
+        const barrelLen = d.id === 'sniper' ? 11 : 8;
+        const muzzleX = shoulderX + Math.cos(aimAngle) * barrelLen;
+        const muzzleY = shoulderY + Math.sin(aimAngle) * barrelLen;
+
+        Sound.shot(d.id);
+        if (!def.isFlame) spawnMuzzleAndShell(muzzleX, muzzleY, def.tracerColor);
+
+        if (def.isFlame) {
+          pileFireGlow = Math.min(1, pileFireGlow + 0.35);
+          flameJets.push({
+            x1: muzzleX, y1: muzzleY,
+            x2: target.x + (Math.random() - 0.5) * 14, y2: target.y + (Math.random() - 0.5) * 10,
+            life: 0.16, maxLife: 0.16
+          });
+          for (let i = zombies.length - 1; i >= 0; i--) {
+            const z = zombies[i];
+            if (Math.hypot(z.x - target.x, z.y - target.y) <= 36) {
+              z.hp -= stats.dmg;
+              z.burnTimer = 2.6;
+              z.burnDps = Math.max(z.burnDps, stats.dmg * 0.65);
+              z.hitFlash = 0.08;
+              if (z.hp <= 0) killZombieAtIndex(i, true);
+            }
+          }
+        } else if (def.splash > 0) {
+          grenades.push({
+            x: muzzleX, y: muzzleY, startX: muzzleX, startY: muzzleY,
+            targetX: target.x, targetY: target.y, t: 0,
+            duration: def.isHighArc ? 0.58 : def.isRocket ? 0.26 : 0.4,
+            arcH: def.isHighArc ? 92 : def.isRocket ? 4 : 50,
+            dmg: stats.dmg, radius: def.splash, color: def.tracerColor
+          });
+        } else if (def.pellets) {
+          // Shotgunner: 5 spread pellets hitting nearby zombies!
+          const hitSet = new Set();
+          for (let p = 0; p < def.pellets; p++) {
+            const spX = target.x + (Math.random() - 0.5) * 34;
+            const spY = target.y + (Math.random() - 0.5) * 22;
+            tracers.push({ x1: muzzleX, y1: muzzleY, x2: spX, y2: spY, color: def.tracerColor, width: 1.5, life: 0.08, maxLife: 0.08 });
+            for (let i = 0; i < zombies.length; i++) {
+              if (Math.hypot(zombies[i].x - spX, zombies[i].y - spY) < 22) { hitSet.add(i); break; }
+            }
+          }
+          Array.from(hitSet).sort((a, b) => b - a).forEach(zIdx => {
+            const z = zombies[zIdx];
+            if (!z) return;
+            z.hp -= stats.dmg;
+            z.hitFlash = 0.09;
+            if (z.hp <= 0) killZombieAtIndex(zIdx, true);
+          });
+        } else if (def.pierce > 1) {
+          const dx = target.x - muzzleX, dy = target.y - muzzleY;
+          const len = Math.hypot(dx, dy) || 1;
+          const ux = dx / len, uy = dy / len;
+          const rayLen = Math.max(len + 110, viewW * 0.9);
+          tracers.push({ x1: muzzleX, y1: muzzleY, x2: muzzleX + ux * rayLen, y2: muzzleY + uy * rayLen, color: def.tracerColor, width: def.tracerWidth, life: 0.14, maxLife: 0.14 });
+          const hits = [];
+          for (let i = 0; i < zombies.length; i++) {
+            const px = zombies[i].x - muzzleX, py = zombies[i].y - muzzleY;
+            const proj = px * ux + py * uy;
+            if (proj >= 0 && proj <= rayLen && Math.abs(px * (-uy) + py * ux) < 16) hits.push({ idx: i, proj });
+          }
+          hits.sort((a, b) => a.proj - b.proj);
+          hits.slice(0, def.pierce).map(h => h.idx).sort((a, b) => b - a).forEach(zIdx => {
+            const z = zombies[zIdx];
+            if (!z) return;
+            z.hp -= stats.dmg; z.hitFlash = 0.1;
+            if (z.hp <= 0) killZombieAtIndex(zIdx, true);
+          });
+        } else {
+          // Single-target bullet (with optional Arc Bullets skill buff!)
+          tracers.push({
+            x1: muzzleX, y1: muzzleY,
+            x2: target.x + (Math.random() - 0.5) * 4, y2: target.y + (Math.random() - 0.5) * 4,
+            color: arcBulletsTimer > 0 ? '#66ebff' : def.tracerColor, width: def.tracerWidth, life: 0.09, maxLife: 0.09
+          });
+          target.hp -= stats.dmg;
+          target.hitFlash = 0.08;
+          if (arcBulletsTimer > 0) {
+            target.slowTimer = Math.max(target.slowTimer, 1.2);
+            // Chain to 1 nearby zombie
+            for (let j = zombies.length - 1; j >= 0; j--) {
+              if (j === bestIdx) continue;
+              if (Math.hypot(zombies[j].x - target.x, zombies[j].y - target.y) < 58) {
+                lightningBolts.push({ points: [{ x: target.x, y: target.y - 5 }, { x: zombies[j].x, y: zombies[j].y - 5 }], life: 0.12, maxLife: 0.12 });
+                zombies[j].hp -= stats.dmg * 0.7;
+                if (zombies[j].hp <= 0) killZombieAtIndex(j, true);
+                break;
+              }
+            }
+          }
+          if (target.hp <= 0) {
+            const curIdx = zombies.indexOf(target);
+            if (curIdx !== -1) killZombieAtIndex(curIdx, true);
+          }
+        }
+      }
+    }
+  }
+
+  function updateGrenades(dt) {
+    for (let i = grenades.length - 1; i >= 0; i--) {
+      const g = grenades[i];
+      g.t += dt / g.duration;
+      if (g.t >= 1) {
+        detonateAoE(g.targetX, g.targetY, g.radius, g.dmg, false);
+        grenades.splice(i, 1);
+      } else {
+        g.x = g.startX + (g.targetX - g.startX) * g.t;
+        g.y = g.startY + (g.targetY - g.startY) * g.t - Math.sin(g.t * Math.PI) * (g.arcH || 50);
+      }
+    }
+  }
+
+  function spawnDmgPopup(x, y, dmg) {
+    if (dmgPopups.length > 22) return;
+    dmgPopups.push({ x: x + (Math.random() - 0.5) * 16, y: y - 10, vy: -30, text: `-${formatNum(dmg)}`, life: 0.72, maxLife: 0.72 });
+  }
+
+  function detonateAoE(x, y, radius, dmg, big = false) {
+    Sound.explosion(big);
+    if (big || Math.random() < 0.45) spawnDmgPopup(x, y, dmg);
+    if (big) { screenShake = Math.max(screenShake, 7); pileFireGlow = Math.min(1, pileFireGlow + 0.45); }
+    explosions.push({ x, y, radius, life: big ? 0.44 : 0.28, maxLife: big ? 0.44 : 0.28, big });
+    for (let sm = 0; sm < (big ? 4 : 2); sm++) {
+      smokes.push({ x: x + (Math.random() - 0.5) * 14, y: y - 4, vx: (Math.random() - 0.5) * 16, vy: -22 - Math.random() * 20, r: (big ? 10 : 6) + Math.random() * 5, life: 0.75, maxLife: 0.9 });
+    }
+    for (let p = 0; p < (big ? 14 : 8); p++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (big ? 60 : 40) + Math.random() * (big ? 100 : 60);
+      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 30, size: big ? 3.4 : 2.3, color: Math.random() < 0.5 ? '#ff9d3b' : '#ffe066', life: 0.45, maxLife: 0.55 });
+    }
+    for (let i = zombies.length - 1; i >= 0; i--) {
+      if (Math.hypot(zombies[i].x - x, zombies[i].y - y) <= radius) {
+        zombies[i].hp -= dmg;
+        zombies[i].hitFlash = 0.14;
+        if (zombies[i].hp <= 0) killZombieAtIndex(i, true);
+      }
+    }
+  }
+
+  /* =========================================================
+     12 ACTIVE SKILLS EXECUTION
+  ========================================================= */
+  function triggerSkill(skillId) {
+    const def = SKILL_MAP[skillId];
+    if (!def || state.paused || stageOver) return;
+    if ((skillCooldowns[skillId] || 0) > 0.05) return;
+
+    Sound.unlock();
+    const skLv = state.skills[skillId]?.lv || 1;
+    const lvMult = 1 + (skLv - 1) * 0.28;
+    const basePower = Math.max(stageCfg.zombieHp * 2.4, getTotalDps() * 2.2) * lvMult;
+
+    skillCooldowns[skillId] = def.cd;
+    state.stats.skillsCast = (state.stats.skillsCast || 0) + 1;
+    renderActiveSkillsRow();
+    updateMissionStrip();
+
+    const wallRight = geo.wallX + geo.wallW;
+
+    if (skillId === 'airstrike') {
+      Sound.jet();
+      const jetY = Math.max(54, geo.wallTopY - 46);
+      const bombs = [];
+      for (let i = 0; i < 9; i++) {
+        const dropX = wallRight + 22 + i * ((viewW - wallRight - 40) / 8);
+        bombs.push({ dropX, dropped: false, exploded: false, x: dropX, y: jetY + 6, vy: 0, targetY: getPileSurfaceYAtX(dropX) });
+      }
+      airstrike = { jetX: geo.wallX - 40, jetY, jetSpeed: viewW * 0.85, bombs, dmg: basePower * 1.4 };
+      triggerBanner('<span class="white-word">空中</span> 打击！', '地毯式轰炸覆盖尸潮');
+    } else if (skillId === 'bullethail') {
+      Sound.shot('gunner');
+      for (let k = 0; k < 24; k++) {
+        const tx = wallRight + 16 + Math.random() * (viewW - wallRight - 24);
+        const ty = geo.groundY - Math.random() * Math.max(30, pileCols[0]);
+        tracers.push({ x1: wallRight - 4, y1: geo.wallTopY - 8, x2: tx, y2: ty, color: '#ffe57f', width: 2.1, life: 0.22, maxLife: 0.22 });
+      }
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        zombies[i].hp -= basePower * 0.62;
+        zombies[i].hitFlash = 0.12;
+        if (zombies[i].hp <= 0) killZombieAtIndex(i, true);
+      }
+      triggerBanner('<span class="white-word">金属</span> 弹雨！', '26发穿透弹幕洗地');
+    } else if (skillId === 'artillery') {
+      for (let k = 0; k < 5; k++) {
+        const tx = wallRight + 24 + k * ((viewW - wallRight - 48) / 4);
+        const ty = getPileSurfaceYAtX(tx);
+        grenades.push({ x: geo.wallX, y: 10, startX: geo.wallX, startY: 10, targetX: tx, targetY: ty, t: 0, duration: 0.35 + k * 0.08, arcH: 20, dmg: basePower * 1.2, radius: 64, color: '#ff8a33' });
+      }
+      triggerBanner('<span class="white-word">炮火</span> 支援！', '5发重炮轰击尸堆');
+    } else if (skillId === 'flashbang') {
+      Sound.cryo();
+      skyFlash = 0.9;
+      shockwaves.push({ x: wallRight + 80, y: geo.groundY - 40, r: 10, maxR: viewW, color: '#fff7c2', life: 0.42, maxLife: 0.42 });
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        zombies[i].stunTimer = 3.5;
+        zombies[i].hp -= basePower * 0.42;
+        if (zombies[i].hp <= 0) killZombieAtIndex(i, true);
+      }
+      triggerBanner('<span class="white-word">闪光</span> 震爆！', '全体丧尸致盲定身 3.5 秒');
+    } else if (skillId === 'firebarrel') {
+      Sound.explosion(true);
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        zombies[i].burnTimer = 4.5;
+        zombies[i].burnDps = Math.max(zombies[i].burnDps, basePower * 0.32);
+        zombies[i].hp -= basePower * 0.45;
+        if (zombies[i].hp <= 0) killZombieAtIndex(i, true);
+      }
+      shockwaves.push({ x: wallRight + 70, y: geo.groundY - 20, r: 12, maxR: viewW * 0.75, color: '#ff7b29', life: 0.5, maxLife: 0.5 });
+      triggerBanner('<span class="white-word">燃烧</span> 油桶！', '烈焰吞噬全场尸群');
+    } else if (skillId === 'wallmines') {
+      for (let m = 0; m < 4; m++) {
+        detonateAoE(wallRight + 16 + m * 36, geo.groundY - 8, 56, basePower * 1.15, true);
+      }
+      triggerBanner('<span class="white-word">墙脚</span> 地雷！', '近墙尸堆瞬间清场');
+    } else if (skillId === 'cryoshell' || skillId === 'abszero') {
+      Sound.cryo();
+      const isMythic = skillId === 'abszero';
+      shockwaves.push({ x: wallRight + 85, y: geo.groundY - 30, r: 10, maxR: viewW * 0.9, color: '#7ee3ff', life: 0.55, maxLife: 0.55 });
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        zombies[i].freezeTimer = isMythic ? 7.0 : 5.0;
+        zombies[i].hp -= basePower * (isMythic ? 1.25 : 0.48);
+        if (zombies[i].hp <= 0) killZombieAtIndex(i, true);
+      }
+      triggerBanner(isMythic ? '<span class="white-word">极寒</span> 封锁！' : '<span class="white-word">冰冻</span> 炮弹！', isMythic ? '全体深度冻结 7 秒 + 碎冰重伤' : '全体丧尸冻结减速 5 秒');
+    } else if (skillId === 'arcbullets') {
+      Sound.zap();
+      arcBulletsTimer = 6.0;
+      triggerBanner('<span class="white-word">电弧</span> 子弹！', '6 秒内全员附带链式闪电');
+    } else if (skillId === 'missiles') {
+      Sound.jet();
+      const sorted = [...zombies].sort((a, b) => a.y - b.y).slice(0, 8);
+      for (let k = 0; k < Math.max(5, sorted.length); k++) {
+        const t = sorted[k % Math.max(1, sorted.length)];
+        const tx = t ? t.x : wallRight + 40 + k * 30;
+        const ty = t ? t.y : geo.groundY - 10;
+        grenades.push({ x: wallRight - 4, y: geo.wallTopY - 12, startX: wallRight - 4, startY: geo.wallTopY - 12, targetX: tx, targetY: ty, t: 0, duration: 0.25 + k * 0.04, arcH: 36, dmg: basePower * 1.1, radius: 48, color: '#ff5d47' });
+      }
+      triggerBanner('<span class="white-word">导弹</span> 齐射！', '8枚追踪导弹锁定攀爬者');
+    } else if (skillId === 'overdrive') {
+      Sound.recruit();
+      overdriveTimer = 7.0;
+      triggerBanner('<span class="white-word">火力</span> 全开！', '7 秒内全体射速翻倍');
+    } else if (skillId === 'chainblast') {
+      const picks = [...zombies].sort(() => Math.random() - 0.5).slice(0, 12);
+      picks.forEach((z, idx) => {
+        setTimeout(() => { if (!stageOver) detonateAoE(z.x, z.y, 46, basePower * 0.9, idx % 3 === 0); }, idx * 55);
+      });
+      triggerBanner('<span class="white-word">连锁</span> 爆炸！', '12连爆破席卷尸潮');
+    }
+  }
+
+  function updateSkillsAndAirstrike(dt) {
+    let cdChanged = false;
+    for (const id in skillCooldowns) {
+      if (skillCooldowns[id] > 0 && !stageOver) {
+        skillCooldowns[id] = Math.max(0, skillCooldowns[id] - dt);
+        cdChanged = true;
+      }
+    }
+    if (cdChanged) renderActiveSkillsRow();
+
+    // Auto-cast skills if unlocked & enabled!
+    if (state.shop.autoCastUnlocked && state.shop.autoCastEnabled && zombies.length >= 6 && !stageOver) {
+      for (let i = 0; i < state.unlockedSlots; i++) {
+        const sid = state.equippedSkills[i];
+        if (sid && (skillCooldowns[sid] || 0) <= 0.05) {
+          triggerSkill(sid);
+          break;
+        }
+      }
+    }
+
+    if (airstrike) {
+      airstrike.jetX += airstrike.jetSpeed * dt;
+      let allDone = airstrike.jetX > viewW + 90;
+      for (const b of airstrike.bombs) {
+        if (!b.dropped && airstrike.jetX >= b.dropX) {
+          b.dropped = true; b.x = b.dropX; b.y = airstrike.jetY + 6; b.vy = 175;
+          b.targetY = Math.min(geo.groundY - 4, getPileSurfaceYAtX(b.dropX) + 4);
+        }
+        if (b.dropped && !b.exploded) {
+          allDone = false; b.vy += 420 * dt; b.y += b.vy * dt;
+          if (b.y >= b.targetY) { b.exploded = true; detonateAoE(b.x, b.targetY, 52, airstrike.dmg, true); }
+        }
+      }
+      if (allDone) airstrike = null;
+    }
+  }
+
+  /* =========================================================
+     EFFECTS UPDATE & CANVAS RENDERING
+  ========================================================= */
+  function spawnBloodBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 24 + Math.random() * 68;
+      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 24, size: 1.8 + Math.random() * 1.8, color, life: 0.32, maxLife: 0.45 });
+    }
+  }
+
+  function triggerCoinPopHud() {
+    const el = document.getElementById('coin-count');
+    if (!el) return;
+    el.classList.remove('coin-pop');
+    void el.offsetWidth;
+    el.classList.add('coin-pop');
+  }
+
+  function updateEffects(dt) {
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 24);
+    for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].life -= dt; if (tracers[i].life <= 0) tracers.splice(i, 1); }
+    for (let i = explosions.length - 1; i >= 0; i--) { explosions[i].life -= dt; if (explosions[i].life <= 0) explosions.splice(i, 1); }
+    for (let i = muzzleFlashes.length - 1; i >= 0; i--) { muzzleFlashes[i].life -= dt; if (muzzleFlashes[i].life <= 0) muzzleFlashes.splice(i, 1); }
+    for (let i = tapPings.length - 1; i >= 0; i--) { tapPings[i].life -= dt; if (tapPings[i].life <= 0) tapPings.splice(i, 1); }
+    for (let i = lightningBolts.length - 1; i >= 0; i--) { lightningBolts[i].life -= dt; if (lightningBolts[i].life <= 0) lightningBolts.splice(i, 1); }
+    for (let i = flameJets.length - 1; i >= 0; i--) { flameJets[i].life -= dt; if (flameJets[i].life <= 0) flameJets.splice(i, 1); }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.life -= dt;
+      sw.r += (sw.maxR - sw.r) * Math.min(1, dt * 8);
+      if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += 190 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      popups[i].life -= dt; popups[i].y += popups[i].vy * dt;
+      if (popups[i].life <= 0) popups.splice(i, 1);
+    }
+    for (let i = dmgPopups.length - 1; i >= 0; i--) {
+      dmgPopups[i].life -= dt; dmgPopups[i].y += dmgPopups[i].vy * dt;
+      if (dmgPopups[i].life <= 0) dmgPopups.splice(i, 1);
+    }
+    for (let i = shells.length - 1; i >= 0; i--) {
+      const sh = shells[i]; sh.life -= dt;
+      if (sh.life <= 0) { shells.splice(i, 1); continue; }
+      sh.vy += 240 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.rot += sh.vrot * dt;
+    }
+    for (let i = ragdolls.length - 1; i >= 0; i--) {
+      const rg = ragdolls[i]; rg.life -= dt;
+      if (rg.life <= 0) { ragdolls.splice(i, 1); continue; }
+      rg.vy += 260 * dt; rg.x += rg.vx * dt; rg.y += rg.vy * dt;
+      if (rg.y > geo.groundY - 2) { rg.y = geo.groundY - 2; rg.vy *= -0.25; rg.vx *= 0.6; }
+      rg.rot += rg.vrot * dt;
+    }
+    for (let i = smokes.length - 1; i >= 0; i--) {
+      const sm = smokes[i]; sm.life -= dt;
+      if (sm.life <= 0) { smokes.splice(i, 1); continue; }
+      sm.x += sm.vx * dt; sm.y += sm.vy * dt; sm.r += 14 * dt;
+    }
+    for (let i = flyingCoins.length - 1; i >= 0; i--) {
+      const fc = flyingCoins[i]; fc.t += dt / fc.duration;
+      if (fc.t >= 1) { flyingCoins.splice(i, 1); triggerCoinPopHud(); }
+      else {
+        const ease = 1 - Math.pow(1 - fc.t, 3);
+        fc.x = fc.startX + (26 - fc.startX) * ease;
+        fc.y = fc.startY + (22 - fc.startY) * ease - Math.sin(fc.t * Math.PI) * 32;
+      }
+    }
+
+    if (skyFlash > 0) skyFlash = Math.max(0, skyFlash - dt * 2.6);
+    nextSkyFlashTimer -= dt;
+    if (nextSkyFlashTimer <= 0) { skyFlash = 0.24; nextSkyFlashTimer = 10 + Math.random() * 14; }
+
+    const wallRight = geo.wallX + geo.wallW;
+    let desiredSpot = wallRight + Math.min(viewW * 0.34, 128);
+    if (zombies.length > 0) {
+      let highest = zombies[0];
+      for (let i = 1; i < zombies.length; i++) if (zombies[i].y < highest.y) highest = zombies[i];
+      desiredSpot = Math.max(wallRight + 62, Math.min(viewW - 24, highest.x + 54));
+    }
+    spotTargetX += (desiredSpot - spotTargetX) * Math.min(1, dt * 2.5);
+
+    for (const r of rainDrops) {
+      r.y += r.speed * dt; r.x -= r.speed * 0.14 * dt;
+      if (r.y > 1) { r.y = -0.05; r.x = Math.random() * 1.15; }
+    }
+  }
+
+  function renderBattlefield() {
+    ctx.save();
+    if (screenShake > 0.2) ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+
+    // 1. Night Sky (Blood Moon on -5 Boss Stages!)
+    const theme = stageCfg.isBossStage ? BLOOD_MOON_THEME : DISTRICT_THEMES[(stageCfg.chapter - 1) % DISTRICT_THEMES.length];
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, geo.groundY);
+    skyGrad.addColorStop(0, theme.skyTop);
+    skyGrad.addColorStop(0.55, theme.skyMid);
+    skyGrad.addColorStop(1, theme.skyBot);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    if (skyFlash > 0.01) {
+      ctx.fillStyle = `rgba(210, 230, 255, ${skyFlash * 0.45})`;
+      ctx.fillRect(0, 0, viewW, geo.groundY);
+    }
+
+    // Twinkling stars in upper sky
+    const nowSec = performance.now() * 0.002;
+    for (const st of stars) {
+      const a = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(nowSec + st.phase));
+      ctx.fillStyle = `rgba(235, 242, 255, ${a})`;
+      ctx.fillRect(st.x * viewW, st.y * geo.groundY, st.r, st.r);
+    }
+
+    // Layered drifting clouds (like Frozen Dam 6-4!)
+    ctx.fillStyle = theme.cloud;
+    ctx.beginPath(); ctx.ellipse(viewW * 0.62, viewH * 0.24, viewW * 0.36, 15, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(viewW * 0.78, viewH * 0.31, viewW * 0.28, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(viewW * 0.48, viewH * 0.35, viewW * 0.24, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Moon (Blood Moon on -5 Boss, Crescent Moon on later chapters like Frozen Dam, Pale Moon on early chapters)
+    const moonX = viewW * 0.84;
+    const moonY = viewH * 0.34;
+    const moonR = 13;
+    const moonGlow = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 3.2);
+    moonGlow.addColorStop(0, stageCfg.isBossStage ? 'rgba(220, 62, 48, 0.44)' : 'rgba(210, 224, 248, 0.24)');
+    moonGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = moonGlow;
+    ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 3.2, 0, Math.PI * 2); ctx.fill();
+
+    if (!stageCfg.isBossStage && theme.crescent) {
+      ctx.fillStyle = '#e8eef8';
+      ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 0.88, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = theme.skyMid;
+      ctx.beginPath(); ctx.arc(moonX - 5, moonY - 1, moonR * 0.82, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = stageCfg.isBossStage ? '#c94338' : '#d8e1ee';
+      ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = stageCfg.isBossStage ? '#9e2e26' : '#b2bfd4';
+      ctx.beginPath(); ctx.arc(moonX - 4, moonY - 3, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(moonX + 4.5, moonY + 3, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Rain streaks
+    ctx.strokeStyle = 'rgba(175, 198, 232, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const r of rainDrops) {
+      const rx = r.x * viewW, ry = r.y * geo.groundY;
+      ctx.moveTo(rx, ry); ctx.lineTo(rx - r.len * 0.18, ry + r.len);
+    }
+    ctx.stroke();
+
+    // Distant Hills
+    ctx.fillStyle = stageCfg.isBossStage ? '#241418' : '#171e29';
+    ctx.beginPath();
+    ctx.moveTo(geo.wallX + geo.wallW, geo.groundY);
+    ctx.quadraticCurveTo(viewW * 0.52, geo.groundY - 26, viewW * 0.68, geo.groundY - 12);
+    ctx.quadraticCurveTo(viewW * 0.84, geo.groundY - 34, viewW, geo.groundY - 16);
+    ctx.lineTo(viewW, geo.groundY);
+    ctx.closePath(); ctx.fill();
+
+    // Left City Skyline (with flickering rooftop fires & smoke plumes in later chapters!)
+    const fireCount = stageCfg.isBossStage ? 3 : (theme.fires || 1);
+    for (let bi = 0; bi < buildings.length; bi++) {
+      const b = buildings[bi];
+      const bx = b.xRatio * viewW, bw = b.wRatio * viewW, bh = b.hRatio * geo.groundY, by = geo.groundY - bh;
+      ctx.fillStyle = '#111622';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = 'rgba(232, 224, 185, 0.62)';
+      const cols = Math.max(2, Math.floor(bw / 6)), rows = Math.floor(bh / 8);
+      for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
+        if (((r * 31 + c * 17 + b.seed) * 13) % 19 < 7) ctx.fillRect(bx + 3 + c * 6, by + 4 + r * 8, 2.2, 2.5);
+      }
+      if (bi < fireCount) {
+        const fx = bx + bw * 0.52;
+        const flick = Math.sin(nowSec * 6 + bi * 2.1) * 3;
+        const fg = ctx.createRadialGradient(fx, by, 1, fx, by - 4, 14 + flick);
+        fg.addColorStop(0, 'rgba(255, 226, 110, 0.9)');
+        fg.addColorStop(0.45, 'rgba(245, 102, 36, 0.65)');
+        fg.addColorStop(1, 'rgba(220, 45, 20, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(fx, by - 2, 14 + flick, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Dynamic Spotlight Cone
+    const wallRight = geo.wallX + geo.wallW;
+    const spotGrad = ctx.createLinearGradient(wallRight, geo.wallTopY, spotTargetX, geo.groundY);
+    spotGrad.addColorStop(0, stageCfg.isBossStage ? 'rgba(255, 210, 195, 0.34)' : 'rgba(232, 242, 255, 0.34)');
+    spotGrad.addColorStop(0.65, 'rgba(182, 205, 238, 0.12)');
+    spotGrad.addColorStop(1, 'rgba(182, 205, 238, 0.02)');
+    ctx.fillStyle = spotGrad;
+    ctx.beginPath();
+    ctx.moveTo(wallRight, geo.wallTopY + 2);
+    ctx.lineTo(spotTargetX, geo.groundY);
+    ctx.lineTo(wallRight, geo.groundY);
+    ctx.closePath(); ctx.fill();
+
+    // Rich Multi-Layered World-War-Z Zombie Mountain against the Wall!
+    if (pileCols[0] > 4) {
+      const peakH = pileCols[0];
+
+      // Layer 1: Deep Shadow Core with organic bumpy ridge
+      const coreGrad = ctx.createLinearGradient(wallRight, geo.groundY - peakH, wallRight + 120, geo.groundY);
+      coreGrad.addColorStop(0, '#364231');
+      coreGrad.addColorStop(0.35, '#1d241a');
+      coreGrad.addColorStop(1, '#0e110d');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.moveTo(wallRight, geo.groundY);
+      ctx.lineTo(wallRight, geo.groundY - peakH);
+      for (let i = 0; i < PILE_COLS; i++) {
+        const ch = pileCols[i];
+        const px = wallRight + (i + 0.5) * PILE_COL_W;
+        const jitter = ch > 6 ? Math.sin(nowSec * 3.8 + i * 1.9) * 2.4 : 0;
+        ctx.lineTo(px, geo.groundY - Math.max(0, ch + jitter));
+      }
+      ctx.lineTo(wallRight + PILE_COLS * PILE_COL_W, geo.groundY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Layer 2: Packed Internal Zombie Bodies & Shoulders (gives true dense-horde texture!)
+      for (let i = 0; i < PILE_COLS; i++) {
+        const ch = pileCols[i];
+        if (ch < 8) continue;
+        const bx = wallRight + i * PILE_COL_W;
+        const rows = Math.min(20, Math.floor(ch / 7.5));
+        for (let r = 0; r < rows; r++) {
+          const depthRatio = r / Math.max(1, rows); // 0 = bottom shadow, 1 = top rim-lit surface
+          const wriggle = Math.sin(nowSec * 4.5 + i * 1.7 + r * 2.3) * 1.4;
+          const zy = geo.groundY - 4 - r * 7.5;
+          const zx = bx + ((r * 5 + i * 3) % 5) + wriggle;
+
+          // Body silhouette
+          ctx.fillStyle = depthRatio > 0.72 ? '#44543d' : depthRatio > 0.35 ? '#283124' : '#181e16';
+          ctx.fillRect(zx, zy - 4, 5.5, 5.5);
+
+          // Head / rim-lit top silhouette near slope surface
+          if (depthRatio > 0.62) {
+            ctx.fillStyle = depthRatio > 0.85 ? '#9cc975' : '#6f8f54';
+            ctx.fillRect(zx + 0.8, zy - 7.5, 4, 3.5);
+            // Frantic reaching arm clawing upward
+            if ((i + r) % 2 === 0) {
+              ctx.fillStyle = '#7ea35e';
+              ctx.fillRect(zx - 1.2, zy - 6.8 + wriggle * 0.6, 1.5, 3);
+            }
+          } else if (((i * 7 + r * 11) % 3) === 0) {
+            // Twinkling pale eye glint deep inside the dark mass (exact Frozen Dam 6-4 vibe!)
+            ctx.fillStyle = 'rgba(218, 236, 168, 0.55)';
+            ctx.fillRect(zx + 1.5, zy - 5.5, 1.6, 1.6);
+          }
+        }
+      }
+
+      // Layer 3: Blazing Inferno Overlay when Flamer / Explosions ignite the pile (like 1000167003!)
+      if (pileFireGlow > 0.04) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.82, pileFireGlow * 0.85);
+        const fireGrad = ctx.createLinearGradient(wallRight, geo.groundY - peakH * 0.9, wallRight + 90, geo.groundY);
+        fireGrad.addColorStop(0, 'rgba(255, 140, 36, 0.75)');
+        fireGrad.addColorStop(0.5, 'rgba(255, 198, 68, 0.88)');
+        fireGrad.addColorStop(1, 'rgba(235, 78, 24, 0.55)');
+        ctx.fillStyle = fireGrad;
+        ctx.beginPath();
+        ctx.moveTo(wallRight, geo.groundY);
+        ctx.lineTo(wallRight, geo.groundY - peakH * 0.92);
+        for (let i = 0; i < PILE_COLS; i++) {
+          const ch = pileCols[i] * 0.9;
+          const flick = ch > 5 ? Math.sin(nowSec * 12 + i * 2.1) * 4.5 : 0;
+          ctx.lineTo(wallRight + (i + 0.5) * PILE_COL_W, geo.groundY - Math.max(0, ch + flick));
+        }
+        ctx.lineTo(wallRight + PILE_COLS * PILE_COL_W, geo.groundY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Layer 4: Live Scaled Pile Counter Badge above the pyramid peak (💀 584 / 💀 12.5万)
+      const displayPileCount = pileCountLive * stageCfg.zombiesPerEntity;
+      if (pileCountLive >= 8) {
+        const peakY = Math.max(geo.wallTopY + 6, geo.groundY - peakH - 13);
+        const pileLabel = `💀 ${formatNum(displayPileCount)}`;
+        ctx.font = '900 11px PingFang SC, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#12161e';
+        ctx.fillText(pileLabel, wallRight + 7, peakY + 1);
+        ctx.fillStyle = '#eef4ff';
+        ctx.fillText(pileLabel, wallRight + 6, peakY);
+      }
+    }
+
+    // Zombies
+    for (let i = 0; i < zombies.length; i++) {
+      const z = zombies[i];
+      const scale = z.isTitan ? 1.95 : z.isBrute ? 1.38 : z.isRunner ? 0.92 : 1.0;
+      const bob = Math.abs(Math.sin(z.phase)) * 1.8;
+      const zx = z.x, zy = z.y - bob;
+
+      ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : (z.isTitan ? '#3c3138' : z.isBrute ? '#4e5d3e' : '#3a4638');
+      ctx.fillRect(zx - 2.6 * scale, zy - 6.6 * scale, 5.2 * scale, 5.6 * scale);
+      if (z.isTitan && z.hitFlash <= 0) {
+        ctx.fillStyle = '#6d7788';
+        ctx.fillRect(zx - 3.3 * scale, zy - 6.8 * scale, 6.6 * scale, 2.2 * scale);
+      }
+
+      const headColor = z.hitFlash > 0 ? '#ffffff'
+        : z.stunTimer > 0 ? '#fff3a8'
+        : z.freezeTimer > 0 ? '#7ce8ff'
+        : z.slowTimer > 0 ? '#69c9e8'
+        : (z.skinTone || '#96c96a');
+      ctx.fillStyle = headColor;
+      ctx.fillRect(zx - 2.2 * scale, zy - 10.1 * scale, 4.4 * scale, 3.8 * scale);
+
+      if ((z.isTitan || z.isBrute || z.isRunner) && z.hitFlash <= 0) {
+        ctx.fillStyle = z.isTitan ? '#ff4d4d' : z.isBrute ? '#ffdf5c' : '#ff8c42';
+        ctx.fillRect(zx - 1.6 * scale, zy - 8.8 * scale, 1.3 * scale, 1.1 * scale);
+      }
+      if (z.climbing) {
+        const reach = Math.sin(z.phase * 1.4) * 1.5;
+        ctx.fillStyle = z.hitFlash > 0 ? '#ffffff' : headColor;
+        ctx.fillRect(zx - 3.6 * scale, zy - 7.8 * scale + reach, 1.5 * scale, 3 * scale);
+      }
+      const stride = Math.sin(z.phase) * 1.6;
+      ctx.fillStyle = '#242b23';
+      ctx.fillRect(zx - 2 * scale + stride * 0.4, zy - 1.5 * scale, 1.6 * scale, 2.2 * scale);
+      ctx.fillRect(zx + 0.5 * scale - stride * 0.4, zy - 1.5 * scale, 1.6 * scale, 2.2 * scale);
+
+      if (z.isTitan) {
+        const bw = 28, bh = 4, bx = zx - 14, by = zy - 27;
+        ctx.fillStyle = 'rgba(15, 18, 25, 0.88)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle = '#e54d48'; ctx.fillRect(bx, by, bw * Math.max(0, z.hp / z.maxHp), bh);
+        ctx.fillStyle = '#ffd6d6'; ctx.font = '800 8.5px PingFang SC, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('泰坦首领', zx, by - 4);
+      }
+    }
+
+    // Ragdolls
+    for (const rg of ragdolls) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife);
+      ctx.translate(rg.x, rg.y); ctx.rotate(rg.rot);
+      ctx.fillStyle = '#3a4638'; ctx.fillRect(-2.5 * rg.scale, -3 * rg.scale, 5 * rg.scale, 5 * rg.scale);
+      ctx.fillStyle = rg.color; ctx.fillRect(-2 * rg.scale, -6 * rg.scale, 4 * rg.scale, 3.2 * rg.scale);
+      ctx.restore();
+    }
+
+    // Fortress Wall
+    const wallM = getWallHeightM();
+    const wallH = wallM * geo.pxPerMeter;
+    const wallGrad = ctx.createLinearGradient(geo.wallX, 0, wallRight, 0);
+    wallGrad.addColorStop(0, '#4f5766'); wallGrad.addColorStop(0.85, '#626b7c'); wallGrad.addColorStop(1, '#788396');
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(geo.wallX, geo.wallTopY, geo.wallW, wallH);
+
+    ctx.strokeStyle = 'rgba(28, 33, 43, 0.48)'; ctx.lineWidth = 1;
+    const coursePx = Math.max(12, geo.pxPerMeter * 2.5);
+    let rowIdx = 0;
+    for (let y = geo.groundY - coursePx; y > geo.wallTopY + 3; y -= coursePx) {
+      ctx.beginPath(); ctx.moveTo(geo.wallX, y); ctx.lineTo(wallRight, y); ctx.stroke();
+      const jx = geo.wallX + geo.wallW * (rowIdx % 2 === 0 ? 0.56 : 0.34);
+      ctx.beginPath(); ctx.moveTo(jx, y); ctx.lineTo(jx, Math.min(geo.groundY, y + coursePx)); ctx.stroke();
+      rowIdx++;
+    }
+
+    // Battlements
+    const merlonW = geo.wallW / 7;
+    ctx.fillStyle = '#5f6878';
+    for (let i = 0; i < 4; i++) ctx.fillRect(geo.wallX + i * (geo.wallW - merlonW) / 3, geo.wallTopY - 7, merlonW, 7);
+    if (state.wallLv >= 4) {
+      ctx.fillStyle = '#3d4554'; ctx.fillRect(geo.wallX, geo.wallTopY + 14, geo.wallW, 4);
+      ctx.fillStyle = '#8b97ab';
+      for (let rx = geo.wallX + 6; rx < wallRight - 4; rx += 10) ctx.fillRect(rx, geo.wallTopY + 15, 2, 2);
+    }
+    ctx.fillStyle = '#7e889b'; ctx.fillRect(geo.wallX - 1, geo.wallTopY, geo.wallW + 2, 3);
+    ctx.fillStyle = '#eef5ff'; ctx.beginPath(); ctx.arc(wallRight, geo.wallTopY + 2, 2.5, 0, Math.PI * 2); ctx.fill();
+
+    // Breach warning pulse
+    if (displayedPeakM >= wallM * 0.8 && !stageOver) {
+      const pulse = 0.28 + Math.sin(performance.now() * 0.012) * 0.18;
+      const wg = ctx.createRadialGradient(wallRight, geo.wallTopY + 8, 2, wallRight, geo.wallTopY + 8, 44);
+      wg.addColorStop(0, `rgba(235, 68, 62, ${pulse})`); wg.addColorStop(1, 'rgba(235, 68, 62, 0)');
+      ctx.fillStyle = wg; ctx.beginPath(); ctx.arc(wallRight, geo.wallTopY + 8, 44, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Dynamic Ruler Markings (clean 4-5 evenly spaced marks from 5米 up to 百万米!)
+    ctx.font = '700 9.5px PingFang SC, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const rulerDivs = wallM <= 7.5 ? 2 : wallM <= 15 ? 3 : 4;
+    for (let d = 1; d <= rulerDivs; d++) {
+      const m = (wallM * d) / rulerDivs;
+      const my = Math.max(geo.wallTopY + 10, geo.groundY - m * geo.pxPerMeter);
+      ctx.fillStyle = 'rgba(240, 178, 92, 0.88)';
+      ctx.fillText(formatMeters(m), geo.wallX + 4, my);
+      ctx.strokeStyle = 'rgba(240, 178, 92, 0.7)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(wallRight - 6, my); ctx.lineTo(wallRight, my); ctx.stroke();
+    }
+
+    // Live Peak Height Pill
+    if (displayedPeakM >= wallM * 0.06) {
+      const peakY = Math.max(geo.wallTopY + 12, geo.groundY - displayedPeakM * geo.pxPerMeter);
+      const label = formatMeters(displayedPeakM);
+      const bw = 42, bh = 17, bx = geo.wallX + (geo.wallW - bw) * 0.5, by = peakY - bh * 0.5;
+      ctx.strokeStyle = '#f5ca63'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(bx + bw, peakY); ctx.lineTo(wallRight + 3, peakY); ctx.stroke();
+      ctx.fillStyle = '#141820'; ctx.strokeStyle = displayedPeakM >= wallM * 0.82 ? '#e55c58' : '#3a4354'; ctx.lineWidth = 1.2;
+      roundRect(ctx, bx, by, bw, bh, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = displayedPeakM >= wallM * 0.82 ? '#ff7c78' : '#f7cf6b';
+      ctx.font = '800 10px PingFang SC, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + bw * 0.5, peakY + 0.5);
+    }
+
+    // Defenders (Individual Aim + Recoil)
+    const defenders = getDefenderPositions();
+    for (const d of defenders) {
+      const def = UNIT_DEFS[d.id];
+      const ss = soldierStates[d.key] || { recoil: 0, aimAngle: 0.42 };
+      const kick = ss.recoil * 2.2;
+      const sx = d.x - Math.cos(ss.aimAngle) * kick;
+      const sy = d.y - Math.sin(ss.aimAngle) * kick * 0.4;
+      ctx.fillStyle = def.shirtColor; ctx.fillRect(sx - 3.5, sy - 10, 7, 7);
+      ctx.fillStyle = '#f1d4b8'; ctx.fillRect(sx - 2.6, sy - 14.5, 5.2, 4.5);
+      ctx.fillStyle = def.helmetColor; ctx.beginPath(); ctx.arc(sx, sy - 14.2, 3.6, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = def.helmetShade; ctx.fillRect(sx - 4, sy - 14.5, 8, 1.5);
+      const bLen = d.id === 'sniper' ? 11 : 8;
+      ctx.strokeStyle = '#1a202c'; ctx.lineWidth = d.id === 'sniper' ? 2.2 : 1.8;
+      ctx.beginPath(); ctx.moveTo(sx + 1, sy - 8); ctx.lineTo(sx + 1 + Math.cos(ss.aimAngle) * bLen, sy - 8 + Math.sin(ss.aimAngle) * bLen); ctx.stroke();
+    }
+
+    // Flame Jets, Lightning Bolts & Shockwaves
+    for (const fj of flameJets) {
+      const a = Math.max(0, fj.life / fj.maxLife);
+      ctx.save(); ctx.globalAlpha = a * 0.85;
+      const fg = ctx.createLinearGradient(fj.x1, fj.y1, fj.x2, fj.y2);
+      fg.addColorStop(0, '#fff3a8'); fg.addColorStop(0.45, '#ff8c2b'); fg.addColorStop(1, 'rgba(225,58,28,0.15)');
+      ctx.strokeStyle = fg; ctx.lineWidth = 7 * a + 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(fj.x1, fj.y1); ctx.lineTo(fj.x2, fj.y2); ctx.stroke(); ctx.restore();
+    }
+    for (const lb of lightningBolts) {
+      ctx.save(); ctx.globalAlpha = Math.max(0, lb.life / lb.maxLife);
+      ctx.strokeStyle = '#7ef0ff'; ctx.lineWidth = 2.4; ctx.beginPath();
+      for (let p = 0; p < lb.points.length; p++) {
+        const pt = lb.points[p];
+        if (p === 0) ctx.moveTo(pt.x, pt.y);
+        else { const prev = lb.points[p - 1]; ctx.lineTo((prev.x + pt.x) * 0.5 + (Math.random() - 0.5) * 10, (prev.y + pt.y) * 0.5 + (Math.random() - 0.5) * 10); ctx.lineTo(pt.x, pt.y); }
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    for (const sw of shockwaves) {
+      const a = Math.max(0, sw.life / sw.maxLife);
+      ctx.save(); ctx.globalAlpha = a * 0.7; ctx.strokeStyle = sw.color; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+
+    // Tracers & Grenades
+    for (const tr of tracers) {
+      ctx.save(); ctx.globalAlpha = Math.max(0, tr.life / tr.maxLife);
+      ctx.strokeStyle = tr.color; ctx.lineWidth = tr.width; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(tr.x1, tr.y1); ctx.lineTo(tr.x2, tr.y2); ctx.stroke(); ctx.restore();
+    }
+    for (const g of grenades) {
+      ctx.fillStyle = g.color || '#ff9838'; ctx.beginPath(); ctx.arc(g.x, g.y, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Airstrike Jet & Bombs
+    if (airstrike) {
+      for (const b of airstrike.bombs) {
+        if (!b.exploded) {
+          ctx.strokeStyle = 'rgba(235, 76, 70, 0.72)'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.ellipse(b.dropX, b.targetY, 14, 4, 0, 0, Math.PI * 2); ctx.stroke();
+          if (b.dropped) {
+            ctx.fillStyle = '#e8edf5'; ctx.fillRect(b.x - 2.2, b.y - 8, 4.4, 9);
+            ctx.fillStyle = '#d94d48'; ctx.fillRect(b.x - 3.5, b.y - 10, 7, 2.5);
+          }
+        }
+      }
+      const jx = airstrike.jetX, jy = airstrike.jetY;
+      const tg = ctx.createLinearGradient(jx - 120, jy, jx - 12, jy);
+      tg.addColorStop(0, 'rgba(220,232,250,0)'); tg.addColorStop(1, 'rgba(220,232,250,0.55)');
+      ctx.strokeStyle = tg; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(jx - 120, jy); ctx.lineTo(jx - 12, jy); ctx.stroke();
+      ctx.save(); ctx.translate(jx, jy);
+      ctx.fillStyle = '#f2f5fa'; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-14, -3.5); ctx.lineTo(-16, 2); ctx.lineTo(14, 3); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#d4dce8'; ctx.beginPath(); ctx.moveTo(4, 1); ctx.lineTo(-9, 10); ctx.lineTo(-12, 8); ctx.lineTo(-3, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#df4b46'; ctx.beginPath(); ctx.moveTo(-10, -3); ctx.lineTo(-16, -11); ctx.lineTo(-18, -3); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // Explosions, Particles, Shells, Muzzle Flashes, Smokes, Pings, Coins, Popups
+    for (const ex of explosions) {
+      const prog = 1 - ex.life / ex.maxLife, r = ex.radius * (0.35 + prog * 0.75);
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - prog);
+      const g = ctx.createRadialGradient(ex.x, ex.y, r * 0.1, ex.x, ex.y, r);
+      g.addColorStop(0, '#fff7cc'); g.addColorStop(0.45, '#ff8d33'); g.addColorStop(1, 'rgba(217,56,41,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex.x, ex.y, r, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    for (const p of particles) { ctx.save(); ctx.globalAlpha = Math.max(0, p.life / p.maxLife); ctx.fillStyle = p.color; ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size); ctx.restore(); }
+    for (const mf of muzzleFlashes) { ctx.save(); ctx.globalAlpha = Math.max(0, mf.life / mf.maxLife); ctx.fillStyle = '#fff9d6'; ctx.beginPath(); ctx.arc(mf.x, mf.y, mf.r, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    ctx.fillStyle = '#e8c468';
+    for (const sh of shells) { ctx.save(); ctx.translate(sh.x, sh.y); ctx.rotate(sh.rot); ctx.fillRect(-1.5, -0.7, 3, 1.4); ctx.restore(); }
+    for (const sm of smokes) { ctx.save(); ctx.globalAlpha = Math.max(0, (sm.life / sm.maxLife) * 0.42); ctx.fillStyle = '#2a303b'; ctx.beginPath(); ctx.arc(sm.x, sm.y, sm.r, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+    for (const tp of tapPings) {
+      const prog = 1 - tp.life / tp.maxLife;
+      ctx.save(); ctx.globalAlpha = Math.max(0, 1 - prog); ctx.strokeStyle = '#7cb7ff'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(tp.x, tp.y, 6 + prog * 14, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    for (const fc of flyingCoins) {
+      ctx.fillStyle = '#f7ca44'; ctx.strokeStyle = '#181c24'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(fc.x, fc.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    for (const pop of popups) {
+      ctx.save(); ctx.globalAlpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+      ctx.font = '900 12.5px PingFang SC, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#141820'; ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      ctx.fillStyle = '#ffe27a'; ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = '#f5c542'; ctx.strokeStyle = '#181c24'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(pop.x + 8, pop.y, 4.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    for (const dp of dmgPopups) {
+      ctx.save(); ctx.globalAlpha = Math.min(1, (dp.life / dp.maxLife) * 1.4);
+      ctx.font = '900 13px PingFang SC, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#10141c'; ctx.fillText(dp.text, dp.x + 1, dp.y + 1);
+      ctx.fillStyle = '#7dff8a'; ctx.fillText(dp.text, dp.x, dp.y);
+      ctx.restore();
+    }
+
+    // Ground
+    ctx.fillStyle = '#252b36'; ctx.fillRect(0, geo.groundY, viewW, viewH - geo.groundY);
+    ctx.fillStyle = '#3a4252'; ctx.fillRect(0, geo.groundY, viewW, 2);
+    ctx.restore();
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y); c.closePath();
+  }
+
+  /* =========================================================
+     SVG ICONS
+  ========================================================= */
+  const COIN_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#d99a26" stroke="#181c24" stroke-width="1.8"/><circle cx="12" cy="12" r="7.5" fill="#f7ca44"/><path d="M12 7l1.4 2.9 3.2.5-2.3 2.2.6 3.2L12 14.3l-2.9 1.5.6-3.2-2.3-2.2 3.2-.5z" fill="#fff4bd"/></svg>`;
+
+  function makeSoldierSvg(helmetColor, helmetShade, shirtColor = '#e5e9f0') {
+    return `<svg viewBox="0 0 36 36" aria-hidden="true">
+      <rect x="9" y="21" width="18" height="11" rx="4" fill="${shirtColor}"/>
+      <circle cx="18" cy="15" r="5.5" fill="#f1d3b6"/>
+      <path d="M11 14.5C11 9.8 14.1 7 18 7s7 2.8 7 7.5H11z" fill="${helmetColor}"/>
+      <rect x="10" y="13.5" width="16" height="2.4" rx="1" fill="${helmetShade}"/>
+      <rect x="21" y="21" width="10" height="2.6" rx="1" fill="#2a313d"/>
+    </svg>`;
+  }
+
+  function makeWallIconSvg() {
+    return `<svg viewBox="0 0 36 36" aria-hidden="true">
+      <path d="M6 10h5v4h4v-4h6v4h4v-4h5v20H6V10z" fill="#687387" stroke="#222833" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M6 18h24M6 24h24M14 18v6M22 18v6M18 24v6" stroke="#2f3745" stroke-width="1.4"/>
+    </svg>`;
+  }
+
+  function makeUnlockIconSvg() {
+    return `<svg viewBox="0 0 36 36" aria-hidden="true">
+      <circle cx="13" cy="14" r="4.5" fill="#5e7294"/><path d="M6 27c0-4 3-7 7-7s7 3 7 7" fill="#5e7294"/>
+      <circle cx="24" cy="13" r="6" fill="#7c96bf"/><text x="24" y="16.5" text-anchor="middle" font-size="10" font-weight="900" fill="#171e2b">?</text>
+      <path d="M18 27c0-3.5 2.7-6 6-6s6 2.5 6 6" fill="#7c96bf"/>
+    </svg>`;
+  }
+
+  function makeRecruitDiagramSvg(unitId) {
+    const def = UNIT_DEFS[unitId];
+    let beam = `<line x1="68" y1="18" x2="124" y2="48" stroke="#f8d264" stroke-width="2.2"/><rect x="122" y="44" width="5.5" height="9.5" rx="1" fill="#9cd66d"/>`;
+    if (unitId === 'sniper') {
+      beam = `<line x1="68" y1="18" x2="132" y2="54" stroke="#ffffff" stroke-width="2.6"/><rect x="92" y="28" width="5" height="9" rx="1" fill="#9cd66d"/><rect x="107" y="36" width="5" height="9" rx="1" fill="#9cd66d"/><rect x="122" y="45" width="5" height="9" rx="1" fill="#9cd66d"/>`;
+    } else if (unitId === 'flamer') {
+      beam = `<path d="M68 18 L126 42 L116 53 Z" fill="rgba(255,132,42,0.55)" stroke="#ff9f40" stroke-width="1.4"/><rect x="112" y="43" width="5" height="9" rx="1" fill="#9cd66d"/><rect x="120" y="45" width="5" height="9" rx="1" fill="#9cd66d"/>`;
+    } else if (unitId === 'mortar' || unitId === 'grenadier' || unitId === 'rocketeer') {
+      beam = `<path d="M68 18 Q98 4 118 46" fill="none" stroke="${def.tracerColor}" stroke-width="2.2" stroke-dasharray="4 3"/><circle cx="118" cy="48" r="11" fill="rgba(255,145,56,0.3)" stroke="${def.tracerColor}" stroke-width="1.4"/><rect x="112" y="44" width="4" height="8" rx="1" fill="#9cd66d"/><rect x="119" y="43" width="4" height="8" rx="1" fill="#9cd66d"/>`;
+    } else if (unitId === 'shotgun') {
+      beam = `<line x1="68" y1="18" x2="122" y2="42" stroke="#ffd27d" stroke-width="1.4"/><line x1="68" y1="18" x2="124" y2="48" stroke="#ffd27d" stroke-width="1.4"/><line x1="68" y1="18" x2="118" y2="53" stroke="#ffd27d" stroke-width="1.4"/><rect x="118" y="44" width="5" height="9" rx="1" fill="#9cd66d"/>`;
+    }
+    return `<svg width="144" height="64" viewBox="0 0 144 64" aria-hidden="true">
+      <g transform="translate(8, 10)">${makeSoldierSvg(def.helmetColor, def.helmetShade, def.shirtColor)}</g>
+      <line x1="52" y1="53" x2="136" y2="53" stroke="#454e60" stroke-width="1.5"/>
+      <rect x="58" y="23" width="13" height="30" fill="#6c778c"/><circle cx="64.5" cy="17" r="4.5" fill="#ffffff"/>
+      ${beam}
+    </svg>`;
+  }
+
+  /* =========================================================
+     UI RENDERING (HUD, Battle Panel, Tabs, Modals)
+  ========================================================= */
+  function updateTopHud() {
+    document.getElementById('coin-count').textContent = formatNum(state.coins);
+    document.getElementById('diamond-count').textContent = formatNum(state.diamonds);
+    document.getElementById('stage-label').textContent = stageCfg.name;
+    document.getElementById('zombie-remaining').textContent = formatNum(zombiesRemaining);
+    document.getElementById('total-dps').textContent = `每秒伤害 ${formatNum(getTotalDps())}`;
+
+    // Stage progress dots (• • • • 💀)
+    let dotsHtml = '';
+    for (let s = 1; s <= 4; s++) {
+      const cls = s < stageCfg.sub ? 'done' : s === stageCfg.sub ? 'curr' : '';
+      dotsHtml += `<span class="stage-dot ${cls}"></span>`;
+    }
+    dotsHtml += `<span class="stage-boss-dot ${stageCfg.sub === 5 ? 'curr' : ''}">💀</span>`;
+    document.getElementById('stage-dots').innerHTML = dotsHtml;
+
+    const cleared = Math.max(0, stageCfg.totalZombies - zombiesRemaining);
+    const wavePct = stageCfg.totalZombies > 0 ? Math.min(100, (cleared / stageCfg.totalZombies) * 100) : 0;
+    document.getElementById('wave-progress-fill').style.width = `${wavePct}%`;
+    updateNavDots();
+  }
+
+  function updateNavDots() {
+    const canSummon = state.skillTickets > 0 || state.diamonds >= 60;
+    document.getElementById('nav-dot-skills').classList.toggle('show', canSummon);
+
+    const canUpgradeCard = UNIT_KEYS.some(k => {
+      const c = state.cards[k];
+      const need = (c.lv + 1) * 2;
+      return c.shards >= need && state.blueprints >= 4;
+    }) || state.freeCrates > 0;
+    document.getElementById('nav-dot-soldiers').classList.toggle('show', canUpgradeCard);
+    document.getElementById('nav-dot-shop').classList.toggle('show', !state.shop.freeGiftClaimed);
+  }
+
+  function updateMissionStrip() {
+    const strip = document.getElementById('mission-strip');
+    const ms = MILESTONES[state.milestoneIdx];
+    const hasDailyClaim = DAILIES.some(d => !state.claimedDailies[d.id] && d.val() >= d.target);
+    if (ms) {
+      const ready = ms.check();
+      document.getElementById('mission-title').textContent = ms.title;
+      document.getElementById('mission-prog-text').textContent = ready ? `领 +${ms.reward}💎` : ms.prog();
+      document.getElementById('mission-mini-fill').style.width = `${ms.pct()}%`;
+      document.getElementById('mission-badge').textContent = ready || hasDailyClaim ? '可领' : '任务';
+      strip.classList.toggle('claimable', ready || hasDailyClaim);
+    } else {
+      document.getElementById('mission-title').textContent = '每日任务与挑战';
+      document.getElementById('mission-prog-text').textContent = hasDailyClaim ? '可领取' : '查看';
+      document.getElementById('mission-mini-fill').style.width = '100%';
+      document.getElementById('mission-badge').textContent = hasDailyClaim ? '可领' : '任务';
+      strip.classList.toggle('claimable', hasDailyClaim);
+    }
+  }
+
+  function getRepairCost() { return Math.max(14, Math.round(16 * Math.pow(1.45, state.stageIdx))); }
+  function updateRepairButton() {
+    const btn = document.getElementById('repair-btn');
+    if (state.wallHp < state.wallMaxHp && !stageOver) {
+      const cost = getRepairCost();
+      btn.classList.add('visible');
+      btn.textContent = `+修复 ${formatNum(cost)}`;
+      btn.classList.toggle('disabled', state.coins < cost);
+    } else {
+      btn.classList.remove('visible');
+    }
+  }
+
+  function updateHpBar() {
+    const pct = Math.max(0, Math.min(100, (state.wallHp / state.wallMaxHp) * 100));
+    document.getElementById('hp-bar-fill').style.width = `${pct}%`;
+    document.getElementById('hp-bar-label').textContent = `${state.wallHp} / ${state.wallMaxHp}`;
+    updateRepairButton();
+  }
+
+  function renderActiveSkillsRow() {
+    const row = document.getElementById('active-skills-row');
+    let html = '';
+    if (state.shop.autoCastUnlocked) {
+      html += `<button class="auto-cast-pill ${state.shop.autoCastEnabled ? 'on' : ''}" data-action="toggle-auto" type="button">${state.shop.autoCastEnabled ? '自动 开' : '自动 关'}</button>`;
+    }
+    for (let i = 0; i < 3; i++) {
+      if (i >= state.unlockedSlots) {
+        html += `<button class="skill-slot-btn locked" data-slot-locked="${i}" type="button" title="前往技能页解锁槽位">🔒</button>`;
+      } else {
+        const sid = state.equippedSkills[i];
+        if (!sid) {
+          html += `<button class="skill-slot-btn empty" data-slot-empty="${i}" type="button" title="点击装备技能">+</button>`;
+        } else {
+          const def = SKILL_MAP[sid];
+          const cd = skillCooldowns[sid] || 0;
+          const cooling = cd > 0.05;
+          html += `
+            <button class="skill-slot-btn ${cooling ? 'cooling' : 'ready'}" data-cast-skill="${sid}" type="button" title="${def.name}">
+              <span class="skill-slot-icon">${def.icon}</span>
+              ${cooling ? `<span class="skill-cd-overlay">${Math.ceil(cd)}</span>` : ''}
+            </button>
+          `;
+        }
+      }
+    }
+    row.innerHTML = html;
+  }
+
+  function buildUpgradeList() {
+    const list = document.getElementById('upgrade-list');
+    let html = '';
+
+    // Wall card
+    const wallM = getWallHeightM(), nextWallM = getWallHeightM(state.wallLv + 1), wallCost = getWallCost();
+    html += `
+      <div class="upgrade-card" data-card="wall">
+        <div class="unit-icon-box">${makeWallIconSvg()}<span class="unit-lv">${state.wallLv}级</span></div>
+        <div class="card-info">
+          <div class="card-top-row">
+            <div class="card-name-group"><span class="card-name">城墙</span><span class="card-sub">高 ${formatMeters(wallM)}</span></div>
+            <span class="card-stat-top">${formatMeters(wallM)}</span>
+          </div>
+          <div class="card-mid-row">
+            <div class="mini-progress"><div class="mini-progress-fill fill-amber" style="width:${Math.min(100, ((state.wallLv % 5) || 5) * 20)}%"></div></div>
+            <span class="card-stat-bottom stat-next">下一级 ${formatMeters(nextWallM)}</span>
+          </div>
+        </div>
+        <button class="action-btn ${state.coins >= wallCost ? 'can-afford' : ''}" data-action="upgrade-wall" type="button">
+          <div class="btn-cost-row">${COIN_SVG}<span>${formatNum(wallCost)}</span></div>
+        </button>
+      </div>
+    `;
+
+    // Deployed units
+    for (const id of state.unitOrder) {
+      const def = UNIT_DEFS[id], st = getUnitStats(id);
+      let starsHtml = '';
+      for (let i = 0; i < 5; i++) starsHtml += `<span class="${i < st.stars ? 'star-filled' : 'star-empty'}">★</span>`;
+      html += `
+        <div class="upgrade-card" data-card="unit-${id}">
+          <div class="unit-icon-box">${makeSoldierSvg(def.helmetColor, def.helmetShade, def.shirtColor)}<span class="unit-lv">${st.lv}级</span></div>
+          <div class="card-info">
+            <div class="card-top-row">
+              <div class="card-name-group"><span class="card-name">${def.name}</span><span class="card-sub">${st.men} 人</span></div>
+              <span class="card-stat-top">每秒 ${st.shotsPerSec} 发</span>
+            </div>
+            <div class="card-mid-row">
+              <div class="star-row">${starsHtml} <span style="margin-left:2px">${st.stars}</span></div>
+              <span class="card-stat-bottom stat-dmg">伤害 ${st.dmg >= 1000 ? formatNum(st.dmg) : st.dmg}</span>
+            </div>
+            <div class="mini-progress"><div class="mini-progress-fill fill-blue" style="width:${Math.max(10, st.starProgress * 100)}%"></div></div>
+          </div>
+          <button class="action-btn ${state.coins >= st.cost ? 'can-afford' : ''}" data-action="upgrade-unit" data-unit="${id}" type="button">
+            <div class="btn-cost-row">${COIN_SVG}<span>${formatNum(st.cost)}</span></div>
+          </button>
+        </div>
+      `;
+    }
+
+    // Unlock new unit
+    const unlockCost = getNextUnlockCost();
+    if (unlockCost !== null) {
+      html += `
+        <div class="upgrade-card unlock-card" data-card="unlock">
+          <div class="unit-icon-box">${makeUnlockIconSvg()}</div>
+          <div class="card-info">
+            <div class="unlock-label">新兵种</div>
+            <div class="unlock-hint">从两名士兵中选一名</div>
+          </div>
+          <button class="action-btn unlock-btn ${state.coins >= unlockCost ? 'can-afford' : ''}" data-action="unlock-unit" type="button">
+            <span class="btn-sub-label">解锁</span>
+            <div class="btn-cost-row">${COIN_SVG}<span>${formatNum(unlockCost)}</span></div>
+          </button>
+        </div>
+      `;
+    }
+
+    list.innerHTML = html;
+  }
+
+  function refreshUpgradeButtons() {
+    const wallBtn = document.querySelector('[data-action="upgrade-wall"]');
+    if (wallBtn) wallBtn.classList.toggle('can-afford', state.coins >= getWallCost());
+    for (const id of state.unitOrder) {
+      const btn = document.querySelector(`[data-action="upgrade-unit"][data-unit="${id}"]`);
+      if (btn) btn.classList.toggle('can-afford', state.coins >= getUnitStats(id).cost);
+    }
+    const uBtn = document.querySelector('[data-action="unlock-unit"]');
+    const uCost = getNextUnlockCost();
+    if (uBtn && uCost !== null) uBtn.classList.toggle('can-afford', state.coins >= uCost);
+    updateRepairButton();
+  }
+
+  /* =========================================================
+     TAB PAGES RENDERERS (Skills, Soldiers, Shop)
+  ========================================================= */
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.getElementById('skills-page').classList.toggle('active', tab === 'skills');
+    document.getElementById('soldiers-page').classList.toggle('active', tab === 'soldiers');
+    document.getElementById('shop-page').classList.toggle('active', tab === 'shop');
+
+    if (tab === 'skills') renderSkillsPage();
+    else if (tab === 'soldiers') renderSoldiersPage();
+    else if (tab === 'shop') renderShopPage();
+    else resizeCanvas();
+  }
+
+  function renderSkillsPage() {
+    document.getElementById('sk-tickets').textContent = state.skillTickets;
+    document.getElementById('sk-diamonds').textContent = formatNum(state.diamonds);
+    document.getElementById('summon-lv-label').textContent = `召唤等级 ${1 + Math.floor(state.summonCount / 5)}`;
+
+    // Equipped 3 slots
+    const slotsEl = document.getElementById('equipped-slots-row');
+    let slotsHtml = '';
+    for (let i = 0; i < 3; i++) {
+      if (i < state.unlockedSlots) {
+        const sid = state.equippedSkills[i];
+        if (sid) {
+          const def = SKILL_MAP[sid];
+          slotsHtml += `<div class="big-slot-card unlocked" data-unequip-slot="${i}"><span style="font-size:26px">${def.icon}</span><span class="big-slot-name">${def.name}</span></div>`;
+        } else {
+          slotsHtml += `<div class="big-slot-card unlocked"><span style="font-size:22px;color:#7cb7ff">+</span><span class="big-slot-name">空槽位</span></div>`;
+        }
+      } else {
+        const cost = SLOT_UNLOCK_COSTS[i];
+        slotsHtml += `<div class="big-slot-card locked" data-buy-slot="${i}"><span style="font-size:22px">🔒</span><span class="big-slot-cost">💎 ${cost}</span></div>`;
+      }
+    }
+    slotsEl.innerHTML = slotsHtml;
+
+    // 12 skills grid
+    const grid = document.getElementById('skills-grid');
+    grid.innerHTML = SKILL_DEFS.map(def => {
+      const sk = state.skills[def.id] || { unlocked: false, lv: 0, shards: 0 };
+      const eqIdx = state.equippedSkills.indexOf(def.id);
+      const isEq = eqIdx !== -1;
+      return `
+        <div class="skill-card ${sk.unlocked ? (isEq ? 'equipped' : '') : 'locked'}" data-toggle-skill="${def.id}">
+          ${isEq ? '<span class="skill-eq-tag">已装备</span>' : ''}
+          <span class="skill-emoji">${def.icon}</span>
+          <span class="skill-card-name">${def.name}</span>
+          <span class="skill-rarity rarity-${def.rarity}">${def.rarityLabel}</span>
+          <span class="skill-meta">${sk.unlocked ? `Lv.${sk.lv} · CD ${def.cd}s` : '召唤解锁'}</span>
+        </div>
+      `;
+    }).join('');
+
+    // Summon buttons (zero ads!)
+    const b1 = document.getElementById('summon-1-btn');
+    if (state.skillTickets > 0) {
+      b1.innerHTML = `<span>🎫 召唤券 ×1</span><span style="font-size:10.5px;opacity:0.9;">免费召唤</span>`;
+      b1.className = 'summon-btn green';
+    } else {
+      b1.innerHTML = `<span>召唤 ×1</span><span style="font-size:10.5px;">💎 60</span>`;
+      b1.className = `summon-btn ${state.diamonds >= 60 ? 'green' : 'disabled'}`;
+    }
+    const b5 = document.getElementById('summon-5-btn');
+    b5.className = `summon-btn ${state.diamonds >= 270 ? 'purple' : 'disabled'}`;
+  }
+
+  function renderSoldiersPage() {
+    document.getElementById('so-blueprints').textContent = state.blueprints;
+    document.getElementById('so-diamonds').textContent = formatNum(state.diamonds);
+
+    const nextChapter = Object.keys(state.bossesCleared).length + 1;
+    document.getElementById('next-boss-crate-label').textContent = `首通 ${DISTRICTS[(nextChapter - 1) % DISTRICTS.length]} ${nextChapter}-5 送 +1 箱`;
+
+    const grid = document.getElementById('soldier-grid');
+    grid.innerHTML = UNIT_KEYS.map(id => {
+      const def = UNIT_DEFS[id];
+      const c = state.cards[id] || { lv: 0, shards: 0 };
+      const deployed = state.unitOrder.includes(id);
+      const needShards = (c.lv + 1) * 2;
+      const canUp = c.shards >= needShards && state.blueprints >= 4;
+      return `
+        <div class="soldier-card ${deployed ? 'deployed' : ''} ${c.lv === 0 ? 'uncollected' : ''} ${canUp ? 'upgradable' : ''}" data-upgrade-card="${id}">
+          ${deployed ? '<span class="soldier-badge">已出战</span>' : ''}
+          ${canUp ? '<span class="soldier-up-dot">↑</span>' : ''}
+          ${makeSoldierSvg(def.helmetColor, def.helmetShade, def.shirtColor)}
+          <span class="soldier-card-name">${def.name}</span>
+          <span class="soldier-card-bonus">${c.lv > 0 ? `Lv.${c.lv} 伤害+${c.lv * 6}%` : '未收集'}</span>
+          <span class="soldier-card-shards">${c.shards}/${needShards}</span>
+        </div>
+      `;
+    }).join('');
+
+    const freeBtn = document.getElementById('open-free-crate-btn');
+    freeBtn.innerHTML = `<span>📦 开箱 (${state.freeCrates})</span><span style="font-size:10px;">免费</span>`;
+    freeBtn.className = `crate-btn ${state.freeCrates > 0 ? 'green' : 'disabled'}`;
+    document.getElementById('buy-crate-1-btn').className = `crate-btn ${state.diamonds >= 60 ? '' : 'disabled'}`;
+    document.getElementById('buy-crate-5-btn').className = `crate-btn ${state.diamonds >= 270 ? '' : 'disabled'}`;
+  }
+
+  function renderShopPage() {
+    document.getElementById('sh-diamonds').textContent = formatNum(state.diamonds);
+    const items = [
+      {
+        id: 'free_gift', featured: true,
+        name: '🎁 新手欢迎补给（免费）',
+        desc: '立即领取 +120 💎 钻石、+2 技能召唤券、+1 战地补给箱',
+        btnText: state.shop.freeGiftClaimed ? '已领取' : '免费领取',
+        cls: state.shop.freeGiftClaimed ? 'owned' : ''
+      },
+      {
+        id: 'perm_2x', featured: true,
+        name: '🪙 永久金币 ×2',
+        desc: '击杀丧尸与首领获得的金币永久翻倍',
+        btnText: state.shop.permCoin2x ? '已拥有' : '💎 180',
+        cls: state.shop.permCoin2x ? 'owned' : (state.diamonds >= 180 ? 'purple' : 'disabled')
+      },
+      {
+        id: 'auto_cast', featured: false,
+        name: '🤖 自动施放技能',
+        desc: '战斗中解锁“自动”开关，技能冷却完毕自动释放',
+        btnText: state.shop.autoCastUnlocked ? '已拥有' : '💎 150',
+        cls: state.shop.autoCastUnlocked ? 'owned' : (state.diamonds >= 150 ? 'purple' : 'disabled')
+      },
+      {
+        id: 'blueprints_pack', featured: false,
+        name: '📘 蓝图图纸 ×15',
+        desc: '用于升级士兵卡牌，永久提升各兵种伤害',
+        btnText: '💎 40',
+        cls: state.diamonds >= 40 ? '' : 'disabled'
+      },
+      {
+        id: 'tickets_pack', featured: false,
+        name: '🎫 技能召唤券 ×3',
+        desc: '在技能页面抽取稀有/传说/神话主动技能',
+        btnText: '💎 120',
+        cls: state.diamonds >= 120 ? '' : 'disabled'
+      }
+    ];
+
+    document.getElementById('shop-list').innerHTML = items.map(it => `
+      <div class="shop-card ${it.featured ? 'featured' : ''}">
+        <div class="shop-info">
+          <span class="shop-name">${it.name}</span>
+          <span class="shop-desc">${it.desc}</span>
+        </div>
+        <button class="shop-buy-btn ${it.cls}" data-shop-buy="${it.id}" type="button">${it.btnText}</button>
+      </div>
+    `).join('');
+  }
+
+  /* =========================================================
+     ACTIONS (Strictly Deliberate Single Click — Zero Misclicks!)
+  ========================================================= */
+  function upgradeWall() {
+    const cost = getWallCost();
+    if (state.coins < cost) return;
+    Sound.unlock(); Sound.upgrade();
+    state.coins -= cost;
+    state.wallLv += 1;
+    state.wallMaxHp += 4;
+    state.wallHp = Math.min(state.wallMaxHp, state.wallHp + 4);
+    state.stats.upgrades = (state.stats.upgrades || 0) + 1;
+    updateGeometry(); updateTopHud(); updateHpBar(); buildUpgradeList(); updateMissionStrip();
+    const card = document.querySelector('[data-card="wall"]');
+    if (card) card.classList.add('card-flash');
+    persistSave();
+  }
+
+  function upgradeUnit(unitId) {
+    const st = getUnitStats(unitId);
+    if (!st || state.coins < st.cost) return;
+    Sound.unlock(); Sound.upgrade();
+    state.coins -= st.cost;
+    state.units[unitId].lv += 1;
+    state.stats.upgrades = (state.stats.upgrades || 0) + 1;
+    updateTopHud(); buildUpgradeList(); updateMissionStrip();
+    const card = document.querySelector(`[data-card="unit-${unitId}"]`);
+    if (card) card.classList.add('card-flash');
+    persistSave();
+  }
+
+  function repairWall() {
+    if (state.wallHp >= state.wallMaxHp || state.paused || stageOver) return;
+    const cost = getRepairCost();
+    if (state.coins < cost) return;
+    Sound.unlock(); Sound.upgrade();
+    state.coins -= cost;
+    state.wallHp = Math.min(state.wallMaxHp, state.wallHp + 5);
+    updateTopHud(); updateHpBar(); refreshUpgradeButtons(); persistSave();
+  }
+
+  function openRecruitModal() {
+    const unlockCost = getNextUnlockCost();
+    if (unlockCost === null || state.coins < unlockCost) return;
+    const locked = UNIT_KEYS.filter(id => !state.units[id]);
+    if (locked.length === 0) return;
+
+    Sound.unlock(); Sound.recruit();
+    state.coins -= unlockCost;
+    state.modalOpen = true;
+    recruitModalOpenedAt = performance.now();
+    updateTopHud(); persistSave();
+
+    const choices = (locked.includes('gunner') && locked.includes('sniper')) ? ['gunner', 'sniper'] : locked.slice(0, 2);
+    const grid = document.getElementById('recruit-grid');
+    grid.style.gridTemplateColumns = choices.length === 1 ? '1fr' : '1fr 1fr';
+    grid.innerHTML = choices.map(id => {
+      const def = UNIT_DEFS[id];
+      return `
+        <div class="recruit-card">
+          <div class="recruit-diagram">${makeRecruitDiagramSvg(id)}</div>
+          <div class="recruit-name">${def.name}</div>
+          <div class="recruit-desc">${def.desc}</div>
+          <div class="recruit-stats">
+            <div class="recruit-stat-box"><div class="recruit-stat-label">伤害</div><div class="recruit-stat-val">${def.baseDmg}</div></div>
+            <div class="recruit-stat-box"><div class="recruit-stat-label">射速/秒</div><div class="recruit-stat-val">${def.baseFireRate.toFixed(1)}</div></div>
+          </div>
+          <button class="pick-btn" data-pick-unit="${id}" type="button">选择</button>
+        </div>
+      `;
+    }).join('');
+    document.getElementById('recruit-modal').classList.add('open');
+  }
+
+  function pickRecruit(unitId) {
+    if (performance.now() - recruitModalOpenedAt < 380) return;
+    if (!UNIT_DEFS[unitId] || state.units[unitId]) return;
+    Sound.upgrade();
+    state.units[unitId] = { lv: 1 };
+    state.unitOrder.push(unitId);
+    if (state.cards[unitId].lv === 0) state.cards[unitId].lv = 1;
+    state.modalOpen = false;
+    document.getElementById('recruit-modal').classList.remove('open');
+    updateTopHud(); buildUpgradeList(); updateMissionStrip(); persistSave();
+    triggerBanner('<span class="white-word">新兵</span> 入列！', `${UNIT_DEFS[unitId].name} 已部署上墙`);
+  }
+
+  function summonSkills(count) {
+    if (count === 1) {
+      if (state.skillTickets > 0) state.skillTickets--;
+      else if (state.diamonds >= 60) state.diamonds -= 60;
+      else return;
+    } else {
+      if (state.diamonds < 270) return;
+      state.diamonds -= 270;
+    }
+    Sound.unlock(); Sound.recruit();
+    const drawn = [];
+    for (let i = 0; i < count; i++) {
+      state.summonCount++;
+      const roll = Math.random();
+      const pool = SKILL_DEFS.filter(s =>
+        roll < 0.06 ? s.rarity === 'mythic' :
+        roll < 0.2 ? s.rarity === 'legendary' :
+        roll < 0.45 ? s.rarity === 'rare' :
+        roll < 0.72 ? s.rarity === 'uncommon' : s.rarity === 'common'
+      );
+      const pick = pool[Math.floor(Math.random() * pool.length)] || SKILL_DEFS[0];
+      const sk = state.skills[pick.id];
+      if (!sk.unlocked) { sk.unlocked = true; sk.lv = 1; }
+      else { sk.lv += 1; }
+      drawn.push(`${pick.icon}${pick.name}`);
+    }
+    updateTopHud(); renderSkillsPage(); renderActiveSkillsRow(); persistSave();
+    showToast(`获得技能：${drawn.join(' · ')}`);
+  }
+
+  function openSupplyCrates(count, useFree = false) {
+    if (useFree) {
+      if (state.freeCrates <= 0) return;
+      state.freeCrates--;
+    } else {
+      const cost = count === 5 ? 270 : 60;
+      if (state.diamonds < cost) return;
+      state.diamonds -= cost;
+    }
+    Sound.unlock(); Sound.recruit();
+    const gainedBp = count * 6;
+    state.blueprints += gainedBp;
+    const summary = {};
+    for (let c = 0; c < count * 3; c++) {
+      const k = UNIT_KEYS[Math.floor(Math.random() * UNIT_KEYS.length)];
+      state.cards[k].shards += 1;
+      if (state.cards[k].lv === 0) state.cards[k].lv = 1;
+      summary[UNIT_DEFS[k].name] = (summary[UNIT_DEFS[k].name] || 0) + 1;
+    }
+    const text = Object.entries(summary).map(([n, v]) => `${n}×${v}`).join(' ');
+    updateTopHud(); renderSoldiersPage(); buildUpgradeList(); persistSave();
+    showToast(`开箱获得：${text} +${gainedBp}📘`);
+  }
+
+  /* =========================================================
+     MISSIONS & PAUSE MODALS
+  ========================================================= */
+  function openMissionsModal() {
+    state.modalOpen = true;
+    const ms = MILESTONES[state.milestoneIdx];
+    let html = `<div class="dialog-title">任务中心</div><div class="dialog-scroll">`;
+
+    if (ms) {
+      const ready = ms.check();
+      html += `
+        <div class="mission-row ${ready ? 'done' : ''}" style="background:#232a38;">
+          <div class="mission-row-left">
+            <span style="font-size:10px;font-weight:900;color:#f4b740;">主线目标</span>
+            <span class="mission-row-title">${ms.title}</span>
+            <div class="mission-row-prog"><div class="mission-row-prog-fill" style="width:${ms.pct()}%;background:linear-gradient(90deg,#e79c3c,#f7ca44);"></div></div>
+            <span class="mission-row-sub">${ms.prog()}</span>
+          </div>
+          <button class="claim-btn ${ready ? '' : 'locked'}" data-claim-milestone="1" type="button">${ready ? `领 +${ms.reward}💎` : `+${ms.reward}💎`}</button>
+        </div>
+      `;
+    }
+
+    let allDoneCount = 0;
+    for (const d of DAILIES) {
+      const cur = Math.min(d.target, d.val());
+      const pct = Math.min(100, (cur / d.target) * 100);
+      const claimed = !!state.claimedDailies[d.id];
+      const ready = !claimed && cur >= d.target;
+      if (claimed) allDoneCount++;
+      html += `
+        <div class="mission-row ${ready ? 'done' : ''}">
+          <div class="mission-row-left">
+            <span class="mission-row-title">${d.title}</span>
+            <div class="mission-row-prog"><div class="mission-row-prog-fill" style="width:${pct}%"></div></div>
+            <span class="mission-row-sub">${cur} / ${d.target}</span>
+          </div>
+          <button class="claim-btn ${ready ? '' : 'locked'}" data-claim-daily="${d.id}" type="button">${claimed ? '已领' : ready ? `领 +${d.reward}💎` : `+${d.reward}💎`}</button>
+        </div>
+      `;
+    }
+
+    const metaClaimed = !!state.claimedDailies._meta;
+    const metaReady = !metaClaimed && allDoneCount >= DAILIES.length;
+    html += `
+      <div class="mission-row ${metaReady ? 'done' : ''}" style="background:#27223a;border-color:#534287;">
+        <div class="mission-row-left">
+          <span class="mission-row-title">完成全部 5 项每日任务</span>
+          <span class="mission-row-sub">进度 ${allDoneCount} / 5 · 奖励 🎫 召唤券 ×2</span>
+        </div>
+        <button class="claim-btn ${metaReady ? '' : 'locked'}" data-claim-meta="1" type="button">${metaClaimed ? '已领' : metaReady ? '领取' : '🎫×2'}</button>
+      </div>
+    `;
+
+    html += `</div><div class="dialog-actions"><button id="close-missions-btn" class="dialog-btn primary" type="button">关闭</button></div>`;
+    const box = document.getElementById('dialog-box');
+    box.innerHTML = html;
+    document.getElementById('dialog-modal').classList.add('open');
+
+    box.querySelector('#close-missions-btn').addEventListener('click', closeDialog);
+    box.querySelector('[data-claim-milestone]')?.addEventListener('click', () => {
+      if (!ms || !ms.check()) return;
+      Sound.recruit();
+      state.diamonds += ms.reward;
+      state.milestoneIdx++;
+      updateTopHud(); updateMissionStrip(); persistSave();
+      showToast(`主线完成！获得 +${ms.reward} 💎`);
+      openMissionsModal();
+    });
+    box.querySelectorAll('[data-claim-daily]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const d = DAILIES.find(x => x.id === btn.dataset.claimDaily);
+        if (!d || state.claimedDailies[d.id] || d.val() < d.target) return;
+        Sound.upgrade();
+        state.claimedDailies[d.id] = true;
+        state.diamonds += d.reward;
+        updateTopHud(); updateMissionStrip(); persistSave();
+        showToast(`领取 +${d.reward} 💎`);
+        openMissionsModal();
+      });
+    });
+    box.querySelector('[data-claim-meta]')?.addEventListener('click', () => {
+      if (!metaReady) return;
+      Sound.recruit();
+      state.claimedDailies._meta = true;
+      state.skillTickets += 2;
+      updateTopHud(); updateMissionStrip(); persistSave();
+      showToast('全部每日任务完成！获得 🎫 召唤券 ×2');
+      openMissionsModal();
+    });
+  }
+
+  function openPauseModal() {
+    if (stageOver) return;
+    state.paused = true;
+    state.modalOpen = true;
+    const box = document.getElementById('dialog-box');
+    box.innerHTML = `
+      <div class="dialog-title">设置与暂停</div>
+      <div class="dialog-sub">
+        当前关卡：${stageCfg.name} · 总输出 ${Math.round(getTotalDps())} 伤害/秒<br>
+        累计消灭 ${formatNum(state.stats.totalKills)} 只丧尸 · 100% 无广告畅玩版<br>
+        小提示：点击战场可手动点射，空格/1/2/3 释放技能
+      </div>
+      <div class="dialog-actions">
+        <button id="p-resume" class="dialog-btn green" type="button">继续战斗</button>
+        ${state.stageIdx > 0 ? '<button id="p-prev" class="dialog-btn primary" type="button">回刷上关</button>' : ''}
+        <button id="p-reset" class="dialog-btn secondary" type="button">重置存档</button>
+      </div>
+    `;
+    document.getElementById('dialog-modal').classList.add('open');
+    document.getElementById('p-resume').addEventListener('click', () => { state.paused = false; closeDialog(); });
+    document.getElementById('p-prev')?.addEventListener('click', () => { state.paused = false; closeDialog(); startStage(state.stageIdx - 1, true); });
+    document.getElementById('p-reset').addEventListener('click', () => {
+      try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+      state = createInitialState();
+      skillCooldowns = {};
+      closeDialog();
+      buildUpgradeList(); renderActiveSkillsRow(); startStage(0, true);
+    });
+  }
+
+  function closeDialog() {
+    state.modalOpen = false;
+    document.getElementById('dialog-modal').classList.remove('open');
+  }
+
+  /* =========================================================
+     MAIN GAME LOOP
+  ========================================================= */
+  let rafId = null, lastFrameTime = 0;
+
+  function tick(ts) {
+    rafId = requestAnimationFrame(tick);
+    if (!lastFrameTime) lastFrameTime = ts;
+    const rawDt = Math.min(0.05, (ts - lastFrameTime) / 1000);
+    lastFrameTime = ts;
+
+    if (!state.paused && !state.modalOpen) {
+      const dt = rawDt * state.speedMult;
+      updateZombies(dt);
+      updateDefenders(dt);
+      updateGrenades(dt);
+      updateSkillsAndAirstrike(dt);
+      updateEffects(dt);
+
+      if (!stageOver && zombiesToSpawn === 0 && zombies.length === 0) {
+        if (stageTransitionTimer === 0) {
+          stageTransitionTimer = 2.1;
+          state.coins += stageCfg.clearBonus;
+          state.stats.wins = (state.stats.wins || 0) + 1;
+          let extraMsg = `通关奖励 +${formatNum(stageCfg.clearBonus)} 金币`;
+          if (stageCfg.isBossStage && !state.bossesCleared[stageCfg.chapter - 1]) {
+            state.bossesCleared[stageCfg.chapter - 1] = true;
+            state.freeCrates += 1;
+            state.diamonds += 30;
+            extraMsg = `首领首通！+1 补给箱 +30 💎`;
+          }
+          Sound.stageClear();
+          updateTopHud(); refreshUpgradeButtons(); updateMissionStrip(); persistSave();
+          triggerBanner('<span class="white-word">关卡</span> 通关！', extraMsg);
+        } else {
+          stageTransitionTimer -= rawDt;
+          if (stageTransitionTimer <= 0) startStage(state.stageIdx + 1, true);
+        }
+      }
+    }
+
+    if (activeTab === 'battle') renderBattlefield();
+  }
+
+  /* =========================================================
+     EVENT BINDINGS (100% Deliberate Single Click — Zero Auto-Repeat Misclicks!)
+  ========================================================= */
+  function bindEvents() {
+    let lastClickTime = 0;
+
+    // Upgrade & Unlock list: strictly single deliberate click!
+    document.getElementById('upgrade-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('.action-btn');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      const now = performance.now();
+      if (now - lastClickTime < 120) return;
+      lastClickTime = now;
+      Sound.unlock();
+      const action = btn.dataset.action;
+      if (action === 'upgrade-wall') upgradeWall();
+      else if (action === 'upgrade-unit') upgradeUnit(btn.dataset.unit);
+      else if (action === 'unlock-unit') openRecruitModal();
+    });
+
+    // Active skills row in Battle view
+    document.getElementById('active-skills-row').addEventListener('click', (e) => {
+      const autoBtn = e.target.closest('[data-action="toggle-auto"]');
+      if (autoBtn) {
+        state.shop.autoCastEnabled = !state.shop.autoCastEnabled;
+        renderActiveSkillsRow(); persistSave(); return;
+      }
+      const castBtn = e.target.closest('[data-cast-skill]');
+      if (castBtn) { triggerSkill(castBtn.dataset.castSkill); return; }
+      if (e.target.closest('[data-slot-locked]') || e.target.closest('[data-slot-empty]')) {
+        switchTab('skills');
+      }
+    });
+
+    // Recruit modal pick (380ms anti-misclick guard)
+    document.getElementById('recruit-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-unit]');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      pickRecruit(btn.dataset.pickUnit);
+    });
+
+    // Bottom Navigation
+    document.getElementById('bottom-nav').addEventListener('click', (e) => {
+      const btn = e.target.closest('.nav-btn');
+      if (!btn) return;
+      Sound.unlock();
+      switchTab(btn.dataset.tab);
+    });
+
+    // Skills Page interactions
+    document.getElementById('equipped-slots-row').addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-buy-slot]');
+      if (buy) {
+        const idx = parseInt(buy.dataset.buySlot, 10);
+        const cost = SLOT_UNLOCK_COSTS[idx];
+        if (idx === state.unlockedSlots && state.diamonds >= cost) {
+          Sound.recruit();
+          state.diamonds -= cost;
+          state.unlockedSlots += 1;
+          updateTopHud(); renderSkillsPage(); renderActiveSkillsRow(); updateMissionStrip(); persistSave();
+          showToast(`已解锁第 ${state.unlockedSlots} 技能槽！`);
+        } else {
+          showToast(`需要 💎 ${cost} 解锁该技能槽`);
+        }
+        return;
+      }
+      const un = e.target.closest('[data-unequip-slot]');
+      if (un) {
+        const idx = parseInt(un.dataset.unequipSlot, 10);
+        state.equippedSkills[idx] = null;
+        renderSkillsPage(); renderActiveSkillsRow(); persistSave();
+      }
+    });
+
+    document.getElementById('skills-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-toggle-skill]');
+      if (!card) return;
+      const sid = card.dataset.toggleSkill;
+      if (!state.skills[sid]?.unlocked) return;
+      const existing = state.equippedSkills.indexOf(sid);
+      if (existing !== -1) {
+        state.equippedSkills[existing] = null;
+      } else {
+        let placed = false;
+        for (let i = 0; i < state.unlockedSlots; i++) {
+          if (!state.equippedSkills[i]) { state.equippedSkills[i] = sid; placed = true; break; }
+        }
+        if (!placed) state.equippedSkills[state.unlockedSlots - 1] = sid;
+      }
+      Sound.upgrade();
+      renderSkillsPage(); renderActiveSkillsRow(); persistSave();
+    });
+
+    document.getElementById('auto-equip-btn').addEventListener('click', () => {
+      const unlocked = SKILL_DEFS.filter(s => state.skills[s.id]?.unlocked).reverse();
+      for (let i = 0; i < state.unlockedSlots; i++) state.equippedSkills[i] = unlocked[i]?.id || null;
+      Sound.upgrade();
+      renderSkillsPage(); renderActiveSkillsRow(); persistSave();
+      showToast('已一键装备最高品质技能');
+    });
+
+    document.getElementById('summon-1-btn').addEventListener('click', () => summonSkills(1));
+    document.getElementById('summon-5-btn').addEventListener('click', () => summonSkills(5));
+
+    // Soldiers Page interactions
+    document.getElementById('soldier-grid').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-upgrade-card]');
+      if (!card) return;
+      const id = card.dataset.upgradeCard;
+      const c = state.cards[id];
+      const need = (c.lv + 1) * 2;
+      if (c.shards >= need && state.blueprints >= 4) {
+        Sound.upgrade();
+        c.shards -= need;
+        state.blueprints -= 4;
+        c.lv += 1;
+        updateTopHud(); renderSoldiersPage(); buildUpgradeList(); persistSave();
+        showToast(`${UNIT_DEFS[id].name}卡牌升至 Lv.${c.lv}（伤害 +${c.lv * 6}%）`);
+      } else {
+        showToast(`升级需要 ${need} 张卡牌碎片与 4 张蓝图`);
+      }
+    });
+
+    document.getElementById('open-free-crate-btn').addEventListener('click', () => openSupplyCrates(1, true));
+    document.getElementById('buy-crate-1-btn').addEventListener('click', () => openSupplyCrates(1, false));
+    document.getElementById('buy-crate-5-btn').addEventListener('click', () => openSupplyCrates(5, false));
+
+    // Shop Page interactions (Zero Ads!)
+    document.getElementById('shop-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-shop-buy]');
+      if (!btn) return;
+      const id = btn.dataset.shopBuy;
+      Sound.unlock();
+      if (id === 'free_gift' && !state.shop.freeGiftClaimed) {
+        state.shop.freeGiftClaimed = true;
+        state.diamonds += 120; state.skillTickets += 2; state.freeCrates += 1;
+        Sound.recruit(); showToast('已领取免费补给：+120💎 +2召唤券 +1补给箱');
+      } else if (id === 'perm_2x' && !state.shop.permCoin2x && state.diamonds >= 180) {
+        state.diamonds -= 180; state.shop.permCoin2x = true;
+        Sound.recruit(); showToast('已激活永久金币 ×2！');
+      } else if (id === 'auto_cast' && !state.shop.autoCastUnlocked && state.diamonds >= 150) {
+        state.diamonds -= 150; state.shop.autoCastUnlocked = true; state.shop.autoCastEnabled = true;
+        Sound.recruit(); showToast('已解锁自动施放技能！');
+      } else if (id === 'blueprints_pack' && state.diamonds >= 40) {
+        state.diamonds -= 40; state.blueprints += 15;
+        Sound.upgrade(); showToast('获得 📘 蓝图图纸 ×15');
+      } else if (id === 'tickets_pack' && state.diamonds >= 120) {
+        state.diamonds -= 120; state.skillTickets += 3;
+        Sound.upgrade(); showToast('获得 🎫 技能召唤券 ×3');
+      } else {
+        return;
+      }
+      updateTopHud(); renderShopPage(); renderActiveSkillsRow(); persistSave();
+    });
+
+    // Top HUD & Battlefield controls
+    document.getElementById('mission-strip').addEventListener('click', openMissionsModal);
+    document.getElementById('repair-btn').addEventListener('click', repairWall);
+    document.getElementById('pause-btn').addEventListener('click', openPauseModal);
+    document.getElementById('speed-btn').addEventListener('click', (e) => {
+      Sound.unlock();
+      state.speedMult = state.speedMult === 1 ? 2 : 1;
+      e.currentTarget.textContent = `${state.speedMult}x`;
+      e.currentTarget.classList.toggle('active', state.speedMult === 2);
+    });
+    document.getElementById('mute-btn').addEventListener('click', (e) => {
+      const m = Sound.toggleMute();
+      e.currentTarget.textContent = m ? '音效 关' : '音效 开';
+      e.currentTarget.classList.toggle('active', !m);
+    });
+
+    // Manual Tap-to-Shoot on Battlefield
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.paused || state.modalOpen || stageOver || activeTab !== 'battle') return;
+      Sound.unlock();
+      const rect = canvas.getBoundingClientRect();
+      const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+      const wallRight = geo.wallX + geo.wallW;
+      if (cx < wallRight - 4) return;
+      tapPings.push({ x: cx, y: cy, life: 0.22, maxLife: 0.22 });
+      const mx = wallRight - 2, my = geo.wallTopY - 9;
+      tracers.push({ x1: mx, y1: my, x2: cx, y2: cy, color: '#8ad4ff', width: 2.0, life: 0.1, maxLife: 0.1 });
+      spawnMuzzleAndShell(mx, my, '#8ad4ff');
+      Sound.shot('rifleman');
+
+      const clickDmg = Math.max(9, getTotalDps() * 0.28);
+      let bestIdx = -1, bestDist = 34;
+      for (let i = 0; i < zombies.length; i++) {
+        const d = Math.hypot(zombies[i].x - cx, zombies[i].y - cy);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      if (bestIdx !== -1) {
+        zombies[bestIdx].hp -= clickDmg; zombies[bestIdx].hitFlash = 0.12;
+        if (zombies[bestIdx].hp <= 0) killZombieAtIndex(bestIdx, true);
+      }
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (state.modalOpen || activeTab !== 'battle') return;
+      if (e.code === 'Space') { e.preventDefault(); if (state.equippedSkills[0]) triggerSkill(state.equippedSkills[0]); }
+      else if (e.key === '1' && state.equippedSkills[0]) triggerSkill(state.equippedSkills[0]);
+      else if (e.key === '2' && state.unlockedSlots >= 2 && state.equippedSkills[1]) triggerSkill(state.equippedSkills[1]);
+      else if (e.key === '3' && state.unlockedSlots >= 3 && state.equippedSkills[2]) triggerSkill(state.equippedSkills[2]);
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+  }
+
+  window.onload = () => {
+    loadSave();
+    initAtmosphere();
+    bindEvents();
+    resizeCanvas();
+    buildUpgradeList();
+    renderActiveSkillsRow();
+    startStage(state.stageIdx, true);
+    if (rafId) cancelAnimationFrame(rafId);
+    lastFrameTime = 0;
+    rafId = requestAnimationFrame(tick);
+  };
+})();
+</script>
+</body>
+</html>
